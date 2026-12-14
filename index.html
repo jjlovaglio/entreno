@@ -60,6 +60,10 @@
   .mrow .mn { flex:1; }
   .dot { width:14px; height:14px; border-radius:4px; }
   nav { display:flex; gap:4px; }
+  .ints { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; margin-top:8px; }
+  .ints .chk { font-size:18px; }
+  .tabs.act { padding:0; margin-top:8px; }
+  .note.big { font-size:20px; text-align:center; }
   .link { background:none; border:0; color:var(--mut); font-size:15px; padding:8px; }
 </style>
 </head>
@@ -108,6 +112,11 @@ const NOMBRES = { pecho:"Pecho", hombros:"Hombros", biceps:"Bíceps", triceps:"T
   abdominales:"Abdominales", espalda:"Espalda (dorsales)", trapecio:"Trapecio", gluteos:"Glúteos",
   cuadriceps:"Cuádriceps", femorales:"Femorales", pantorrillas:"Pantorrillas" };
 
+// Otras actividades (no de fuerza). Se guardan en el historial como {act:true, dia:"Pilates", fecha, min, int, ejercicios:{}}.
+// En el mapa del cuerpo cada sesión vale (minutos / 15) × (intensidad / 10) series: una hora a 7/10 ≈ 2,8 series.
+const ACTIVIDADES = { Pilates:{ abdominales:1 }, Spinning:{ cuadriceps:1, gluteos:.5, pantorrillas:.5 } };
+const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
+
 // Progresión: cuando la vez anterior completaste todas las series con las reps objetivo y el mismo peso,
 // la app precarga ese peso + SUBA kg. Un ejercicio puede tener su propio salto con `sube:5`.
 const SUBA = 2.5;
@@ -126,9 +135,9 @@ let editando = null;               // {i, s}: copia de hist[i] mientras se edita
 let abierto = null;
 
 function proximoDia() {
-  if (!hist.length) return 0;
-  const i = RUTINA.findIndex(d => d.dia === hist[hist.length-1].dia);
-  return (i + 1) % RUTINA.length;
+  const ult = hist.findLast(s => RUTINA.some(d => d.dia === s.dia)); // ignora pilates, spinning, etc.
+  if (!ult) return 0;
+  return (RUTINA.findIndex(d => d.dia === ult.dia) + 1) % RUTINA.length;
 }
 function ultimaVez(nombre) {
   for (let i = hist.length-1; i >= 0; i--) {
@@ -189,13 +198,14 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">"
 // ─── VISTAS ─────────────────────────────────────────────────────────
 function render() {
   const m = document.getElementById("main");
-  const destinos = { hoy:["musc","hist"], hist:["hoy","musc"], musc:["hoy","hist"], edit:["hist"] }[vista];
+  const destinos = { hoy:["musc","hist"], hist:["hoy","musc"], musc:["hoy","hist"], edit:["hist"], act:["hist"] }[vista];
   const etiqueta = { hoy:"Entrenar", hist:"Historial", musc:"Músculos" };
   document.getElementById("navs").innerHTML = destinos.map(v =>
-    `<button class="link" data-vista="${v}">${vista === "edit" ? "Volver" : etiqueta[v]}</button>`).join("");
+    `<button class="link" data-vista="${v}">${vista === "edit" || vista === "act" ? "Volver" : etiqueta[v]}</button>`).join("");
   if (vista === "hist") return renderHist(m);
   if (vista === "musc") return renderMusc(m);
   if (vista === "edit") return renderEdit(m);
+  if (vista === "act") return renderAct(m);
   if (!cur || !RUTINA.some(r => r.dia === cur.dia)) nuevaSesion(proximoDia());
   const idx = RUTINA.findIndex(d => d.dia === cur.dia);
   const d = RUTINA[idx];
@@ -231,14 +241,16 @@ function render() {
     </div>`;
   });
   if (d.ejercicios.length) h += `<button class="btn" id="fin">Terminar entrenamiento</button>`;
+  h += `<button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning)</button>`;
   m.innerHTML = h;
 }
 
 function renderHist(m) {
   document.getElementById("h").textContent = "Historial";
-  let h = hist.length ? "" : `<p class="empty">Todavía no terminaste ningún entrenamiento.</p>`;
+  let h = `<button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning)</button>`;
+  if (!hist.length) h += `<p class="empty">Todavía no terminaste ningún entrenamiento.</p>`;
   hist.map((s, i) => [s, i]).reverse().forEach(([s, i]) => {
-    h += `<div class="hist"><b>${fmtFecha(s.fecha)} · ${esc(s.dia)}</b>${Object.entries(s.ejercicios)
+    h += `<div class="hist"><b>${fmtFecha(s.fecha)} · ${esc(s.dia)}</b>${s.act ? `<div>${esc(s.min)} min · intensidad ${esc(s.int)}/10</div>` : ""}${Object.entries(s.ejercicios)
       .filter(([, e]) => e.sets.some(x => x.done))
       .map(([n, e]) => `<div>${esc(n)}: ${e.sets.filter(x=>x.done).map(x=>`${x.kg||"–"}×${x.reps}`).join(", ")}</div>`).join("")}
       <div class="hacts"><button class="link" data-editar="${i}">Editar</button><button class="link" data-borrar="${i}">Borrar</button></div></div>`;
@@ -246,6 +258,24 @@ function renderHist(m) {
   h += `<button class="btn sec" id="exp">Exportar respaldo</button>
         <button class="btn sec" id="imp">Importar respaldo</button>`;
   m.innerHTML = h;
+}
+
+// Cargar o editar otra actividad (editando.i === null si es nueva).
+function renderAct(m) {
+  const s = editando.s;
+  document.getElementById("h").textContent = editando.i === null ? "Otra actividad" : "Editar actividad";
+  m.innerHTML = `<div class="ex open"><div class="sets">
+      <label class="flabel">Actividad</label>
+      <div class="tabs act">${Object.keys(ACTIVIDADES).map(a => `<button class="tab ${s.dia===a?"on":""}" data-atipo="${a}">${a}</button>`).join("")}</div>
+      <label class="flabel">Fecha</label>
+      <input class="note" type="date" value="${aInputFecha(s.fecha)}" data-efecha="1">
+      <label class="flabel">Duración (minutos)</label>
+      <input class="note big" inputmode="numeric" value="${esc(s.min)}" data-amin="1" placeholder="ej: 50">
+      <label class="flabel">Qué tan dura fue (1 = muy suave, 10 = al límite)</label>
+      <div class="ints">${Array.from({length:10}, (_, k) => `<button class="chk ${s.int===k+1?"on":""}" data-aint="${k+1}">${k+1}</button>`).join("")}</div>
+    </div></div>
+    <button class="btn" id="aguardar">Guardar</button>
+    <button class="btn sec" id="ecancelar">Cancelar</button>`;
 }
 
 // Editar una sesión del historial: fecha, kg, reps y qué series cuentan como hechas.
@@ -290,6 +320,10 @@ function seriesSemana(off) {
     const f = new Date(s.fecha);
     if (f < ini || f >= fin) return;
     sesiones++;
+    if (s.act) {
+      const eq = seriesActividad(s);
+      Object.entries(ACTIVIDADES[s.dia] ?? {}).forEach(([k, w]) => { tot[k] = (tot[k] ?? 0) + eq * w; });
+    }
     Object.entries(s.ejercicios).forEach(([n, e]) => {
       const hechas = e.sets.filter(x => x.done).length;
       if (!hechas) return;
@@ -354,7 +388,7 @@ function renderMusc(m) {
     h += `<div class="semnav"><button class="link" data-msem="-1">‹</button>
       <span>${mSemana === 0 ? "Esta semana" : mSemana === -1 ? "Semana pasada" : ""} ${f(w.ini)} al ${f(new Date(w.fin - 1))} · ${w.sesiones} ${w.sesiones === 1 ? "sesión" : "sesiones"}</span>
       <button class="link" data-msem="1" ${mSemana >= 0 ? "disabled" : ""}>›</button></div>`;
-    pie = `Series hechas por músculo (un músculo secundario suma media serie). Rojo pleno = ${max} series o más en la semana.`;
+    pie = `Series hechas por músculo (un músculo secundario suma media serie; pilates y spinning suman según minutos e intensidad). Rojo pleno = ${max} series o más en la semana.`;
     if (w.sinMapa.length) pie += ` Sin asignar: ${w.sinMapa.map(esc).join(", ")}.`;
   } else {
     const d = RUTINA[+mVista];
@@ -375,8 +409,9 @@ function renderMusc(m) {
 const alEscribir = ev => {
   const t = ev.target;
   if (t.dataset.f) cur.ejercicios[t.dataset.e].sets[t.dataset.k][t.dataset.f] = t.value;
-  if (vista === "edit") {
+  if (vista === "edit" || vista === "act") {
     const s = editando.s;
+    if (t.dataset.amin) s.min = t.value;
     if (t.dataset.ef) s.ejercicios[t.dataset.ee].sets[t.dataset.k][t.dataset.ef] = t.value;
     if (t.dataset.enota) s.ejercicios[t.dataset.enota].nota = t.value;
     if (t.dataset.efecha && t.value) {
@@ -405,7 +440,21 @@ document.addEventListener("click", ev => {
   if (t.dataset.editar !== undefined) {
     const i = +t.dataset.editar;
     editando = { i, s: JSON.parse(JSON.stringify(hist[i])) };
-    vista = "edit"; scrollTo(0, 0); return render();
+    vista = hist[i].act ? "act" : "edit"; scrollTo(0, 0); return render();
+  }
+  if (t.id === "nuevaact") {
+    editando = { i:null, s:{ act:true, dia:"Pilates", fecha:new Date().toISOString(), min:"", int:null, ejercicios:{} } };
+    vista = "act"; scrollTo(0, 0); return render();
+  }
+  if (t.dataset.atipo) { editando.s.dia = t.dataset.atipo; return render(); }
+  if (t.dataset.aint) { editando.s.int = +t.dataset.aint; return render(); }
+  if (t.id === "aguardar") {
+    const s = editando.s;
+    if (!(num(s.min) > 0)) return alert("Cargá la duración en minutos.");
+    if (!s.int) return alert("Elegí qué tan dura fue, del 1 al 10.");
+    if (editando.i === null) hist.push(s); else hist[editando.i] = s;
+    hist.sort((a, b) => a.fecha.localeCompare(b.fecha));
+    save(K.hist, hist); editando = null; vista = "hist"; return render();
   }
   if (t.dataset.echk !== undefined) {
     const st = editando.s.ejercicios[t.dataset.echk].sets[t.dataset.k];
