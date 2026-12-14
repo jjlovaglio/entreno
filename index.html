@@ -15,7 +15,7 @@
   body { margin:0; background:var(--bg); color:var(--tx); font:17px/1.35 -apple-system,system-ui,sans-serif;
          padding:env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
   header { padding:16px 16px 8px; display:flex; justify-content:space-between; align-items:center; }
-  h1 { font-size:26px; margin:0; }
+  h1 { font-size:24px; margin:0; }
   .tabs { display:flex; gap:8px; padding:0 16px 12px; }
   .tab { flex:1; padding:12px 0; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-size:16px; font-weight:600; }
   .tab.on { background:var(--acc); border-color:var(--acc); }
@@ -59,7 +59,14 @@
   .hist .mrow { color:var(--tx); margin-top:6px; }
   .mrow .mn { flex:1; }
   .dot { width:14px; height:14px; border-radius:4px; }
-  nav { display:flex; gap:4px; }
+  nav { display:flex; gap:0; }
+  nav .link { padding:8px 6px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { padding:8px 12px; border-radius:16px; border:1px solid var(--line); background:#000; color:var(--tx); font-size:15px; }
+  .chip.on { background:var(--acc); border-color:var(--acc); }
+  .ints.dol { grid-template-columns:repeat(6, 1fr); }
+  .hist .dcom { color:var(--tx); white-space:pre-wrap; }
+  textarea.note { font:inherit; font-size:16px; }
   .ints { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; margin-top:8px; }
   .ints .chk { font-size:18px; }
   .tabs.act { padding:0; margin-top:8px; }
@@ -123,13 +130,14 @@ const SUBA = 2.5;
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
 // Todo se guarda en el teléfono en cada toque. La sesión en curso sobrevive a cerrar la app.
-const K = { hist:"entreno.historial.v1", cur:"entreno.encurso.v1" };
+const K = { hist:"entreno.historial.v1", cur:"entreno.encurso.v1", dolor:"entreno.dolor.v1" };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 if (navigator.storage?.persist) navigator.storage.persist();
 
 let hist = load(K.hist, []);       // [{fecha, dia, ejercicios:{nombre:{sets:[{kg,reps}], nota}}}]
 let cur  = load(K.cur, null);      // sesión en curso, mismo formato + done flags
+let dolor = load(K.dolor, []);     // [{fecha, zona, int (0-10), com}]: aparte del entrenamiento, no toca mapa ni progresión
 let vista = "hoy";                 // "hoy" | "hist" | "edit"
 let editando = null;               // {i, s}: copia de hist[i] mientras se edita
 let abierto = null;
@@ -198,10 +206,14 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">"
 // ─── VISTAS ─────────────────────────────────────────────────────────
 function render() {
   const m = document.getElementById("main");
-  const destinos = { hoy:["musc","hist"], hist:["hoy","musc"], musc:["hoy","hist"], edit:["hist"], act:["hist"] }[vista];
-  const etiqueta = { hoy:"Entrenar", hist:"Historial", musc:"Músculos" };
+  const destinos = { hoy:["musc","hist","dolor"], hist:["hoy","musc","dolor"], musc:["hoy","hist","dolor"], dolor:["hoy","musc","hist"],
+                     edit:["hist"], act:["hist"], dolorf:["dolor"] }[vista];
+  const etiqueta = { hoy:"Entrenar", hist:"Historial", musc:"Músculos", dolor:"Dolor" };
+  const volver = ["edit", "act", "dolorf"].includes(vista);
   document.getElementById("navs").innerHTML = destinos.map(v =>
-    `<button class="link" data-vista="${v}">${vista === "edit" || vista === "act" ? "Volver" : etiqueta[v]}</button>`).join("");
+    `<button class="link" data-vista="${v}">${volver ? "Volver" : etiqueta[v]}</button>`).join("");
+  if (vista === "dolor") return renderDolor(m);
+  if (vista === "dolorf") return renderDolorForm(m);
   if (vista === "hist") return renderHist(m);
   if (vista === "musc") return renderMusc(m);
   if (vista === "edit") return renderEdit(m);
@@ -258,6 +270,38 @@ function renderHist(m) {
   h += `<button class="btn sec" id="exp">Exportar respaldo</button>
         <button class="btn sec" id="imp">Importar respaldo</button>`;
   m.innerHTML = h;
+}
+
+// ─── DOLOR ─────────────────────────────────────────────────────────
+const ZONAS = ["Lumbar", "Cervical", "Hombro", "Codo", "Muñeca", "Cadera", "Rodilla", "Tobillo"];
+function renderDolor(m) {
+  document.getElementById("h").textContent = "Dolor";
+  let h = `<button class="btn" id="nuevodolor">Registrar dolor</button>`;
+  if (!dolor.length) h += `<p class="empty">Todavía no registraste nada.</p>`;
+  dolor.map((d, i) => [d, i]).reverse().forEach(([d, i]) => {
+    h += `<div class="hist"><b>${fmtFecha(d.fecha)} · ${esc(d.zona || "Sin zona")} · ${d.int}/10</b>
+      ${d.com ? `<div class="dcom">${esc(d.com)}</div>` : ""}
+      <div class="hacts"><button class="link" data-deditar="${i}">Editar</button><button class="link" data-dborrar="${i}">Borrar</button></div></div>`;
+  });
+  m.innerHTML = h;
+}
+function renderDolorForm(m) {
+  const d = editando.s;
+  const zonas = [...new Set([...dolor.map(x => x.zona).filter(Boolean), ...ZONAS])];
+  document.getElementById("h").textContent = editando.i === null ? "Registrar dolor" : "Editar dolor";
+  m.innerHTML = `<div class="ex open"><div class="sets">
+      <label class="flabel">Fecha</label>
+      <input class="note" type="date" value="${aInputFecha(d.fecha)}" data-dfecha="1">
+      <label class="flabel">Zona</label>
+      <div class="chips">${zonas.map(z => `<button class="chip ${d.zona===z?"on":""}" data-dzonab="${esc(z)}">${esc(z)}</button>`).join("")}</div>
+      <input class="note" value="${esc(d.zona)}" data-dzona="1" placeholder="u otra zona">
+      <label class="flabel">Intensidad (0 = nada, 10 = el peor dolor)</label>
+      <div class="ints dol">${Array.from({length:11}, (_, k) => `<button class="chk ${d.int===k?"on":""}" data-dint="${k}">${k}</button>`).join("")}</div>
+      <label class="flabel">Comentario</label>
+      <textarea class="note" rows="4" data-dcom="1" placeholder="Cómo es, cuándo aparece, qué lo calma…">${esc(d.com)}</textarea>
+    </div></div>
+    <button class="btn" id="dguardar">Guardar</button>
+    <button class="btn sec" data-vista="dolor">Cancelar</button>`;
 }
 
 // Cargar o editar otra actividad (editando.i === null si es nueva).
@@ -409,6 +453,17 @@ function renderMusc(m) {
 const alEscribir = ev => {
   const t = ev.target;
   if (t.dataset.f) cur.ejercicios[t.dataset.e].sets[t.dataset.k][t.dataset.f] = t.value;
+  if (vista === "dolorf") {
+    const d = editando.s;
+    if (t.dataset.dzona) d.zona = t.value.trim();
+    if (t.dataset.dcom) d.com = t.value;
+    if (t.dataset.dfecha && t.value) {
+      const [y, mo, dd] = t.value.split("-").map(Number);
+      const viejo = new Date(d.fecha);
+      d.fecha = new Date(y, mo-1, dd, viejo.getHours(), viejo.getMinutes()).toISOString();
+    }
+    return;
+  }
   if (vista === "edit" || vista === "act") {
     const s = editando.s;
     if (t.dataset.amin) s.min = t.value;
@@ -441,6 +496,29 @@ document.addEventListener("click", ev => {
     const i = +t.dataset.editar;
     editando = { i, s: JSON.parse(JSON.stringify(hist[i])) };
     vista = hist[i].act ? "act" : "edit"; scrollTo(0, 0); return render();
+  }
+  if (t.id === "nuevodolor") {
+    editando = { i:null, s:{ fecha:new Date().toISOString(), zona:"", int:null, com:"" } };
+    vista = "dolorf"; scrollTo(0, 0); return render();
+  }
+  if (t.dataset.deditar !== undefined) {
+    const i = +t.dataset.deditar;
+    editando = { i, s:{ ...dolor[i] } };
+    vista = "dolorf"; scrollTo(0, 0); return render();
+  }
+  if (t.dataset.dborrar !== undefined) {
+    const d = dolor[+t.dataset.dborrar];
+    if (!confirm(`Borrar el registro del ${fmtFecha(d.fecha)} (${d.zona || "sin zona"})? No se puede deshacer.`)) return;
+    dolor.splice(+t.dataset.dborrar, 1); save(K.dolor, dolor); return render();
+  }
+  if (t.dataset.dzonab !== undefined) { editando.s.zona = t.dataset.dzonab; return render(); }
+  if (t.dataset.dint !== undefined) { editando.s.int = +t.dataset.dint; return render(); }
+  if (t.id === "dguardar") {
+    const d = editando.s;
+    if (d.int === null) return alert("Elegí la intensidad, del 0 al 10.");
+    if (editando.i === null) dolor.push(d); else dolor[editando.i] = d;
+    dolor.sort((a, b) => a.fecha.localeCompare(b.fecha));
+    save(K.dolor, dolor); editando = null; vista = "dolor"; return render();
   }
   if (t.id === "nuevaact") {
     editando = { i:null, s:{ act:true, dia:"Pilates", fecha:new Date().toISOString(), min:"", int:null, ejercicios:{} } };
@@ -492,7 +570,7 @@ document.addEventListener("click", ev => {
     vista = "hist"; return render();
   }
   if (t.id === "exp") {
-    const blob = new Blob([JSON.stringify({ hist }, null, 1)], { type:"application/json" });
+    const blob = new Blob([JSON.stringify({ hist, dolor }, null, 1)], { type:"application/json" });
     const f = new File([blob], `entreno-${new Date().toISOString().slice(0,10)}.json`, { type:"application/json" });
     if (navigator.canShare?.({ files:[f] })) navigator.share({ files:[f] });
     else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = f.name; a.click(); }
@@ -505,7 +583,9 @@ document.addEventListener("click", ev => {
         const d = JSON.parse(await i.files[0].text());
         if (!Array.isArray(d.hist)) throw 0;
         if (!confirm(`Reemplazar el historial actual (${hist.length}) por el del archivo (${d.hist.length})?`)) return;
-        hist = d.hist; save(K.hist, hist); render();
+        hist = d.hist; save(K.hist, hist);
+        if (Array.isArray(d.dolor)) { dolor = d.dolor; save(K.dolor, dolor); } // respaldos viejos no traen dolor: se deja el actual
+        render();
       } catch { alert("El archivo no es un respaldo válido."); }
     };
     return i.click();
