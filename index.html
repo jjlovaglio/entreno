@@ -128,6 +128,9 @@ function reconciliar(d) {
   d.ejercicios.forEach(e => { if (!cur.ejercicios[e.n]) { cur.ejercicios[e.n] = nuevoEjercicio(e); cambio = true; } });
   if (cambio) save(K.cur, cur);
 }
+// La sesión se crea al abrir la pantalla, pero su fecha es la del entrenamiento:
+// se fija al marcar la primera serie (ver el click en ✓).
+const empezada = ses => Object.values(ses.ejercicios).some(e => e.sets.some(s => s.done));
 const fmtFecha = iso => new Date(iso).toLocaleDateString("es-AR", { weekday:"short", day:"numeric", month:"short" });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
 
@@ -143,7 +146,7 @@ function render() {
   document.getElementById("h").textContent = d.dia;
   let h = `<div class="tabs">${RUTINA.map((r, i) =>
     `<button class="tab ${i===idx?"on":""}" data-dia="${i}">${r.dia}<small>${esc(r.foco)}</small></button>`).join("")}</div>`;
-  h += `<div class="title">${esc(d.foco)} · ${fmtFecha(cur.fecha)}</div>`;
+  h += `<div class="title">${esc(d.foco)} · ${fmtFecha(empezada(cur) ? cur.fecha : new Date().toISOString())}</div>`;
   if (!d.ejercicios.length) h += `<p class="empty">Este día todavía no tiene ejercicios cargados.</p>`;
   d.ejercicios.forEach(e => {
     const x = cur.ejercicios[e.n];
@@ -199,18 +202,18 @@ document.addEventListener("click", ev => {
   if (t.dataset.dia !== undefined) {
     const i = +t.dataset.dia;
     if (RUTINA[i].dia === cur.dia) return;
-    const empezado = Object.values(cur.ejercicios).some(e => e.sets.some(s => s.done));
-    if (empezado && !confirm("Ya marcaste series en este día. Cambiar de día las descarta. Seguir?")) return;
+    if (empezada(cur) && !confirm("Ya marcaste series en este día. Cambiar de día las descarta. Seguir?")) return;
     nuevaSesion(i); abierto = null; return render();
   }
   if (t.dataset.open !== undefined) { abierto = abierto === t.dataset.open ? null : t.dataset.open; return render(); }
   if (t.dataset.chk !== undefined) {
     const s = cur.ejercicios[t.dataset.chk].sets[t.dataset.k];
+    if (!s.done && !empezada(cur)) cur.fecha = new Date().toISOString(); // primera serie del día
     s.done = !s.done; save(K.cur, cur);
     return render();
   }
   if (t.id === "fin") {
-    if (!Object.values(cur.ejercicios).some(e => e.sets.some(s => s.done))) return alert("No marcaste ninguna serie.");
+    if (!empezada(cur)) return alert("No marcaste ninguna serie.");
     if (!confirm("Terminar y guardar en el historial?")) return;
     hist.push(cur); save(K.hist, hist);
     cur = null; localStorage.removeItem(K.cur); abierto = null;
