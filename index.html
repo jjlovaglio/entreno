@@ -44,6 +44,9 @@
   .hist { background:var(--card); margin:0 12px 10px; border-radius:14px; padding:12px 16px; }
   .hist b { display:block; }
   .hist div { color:var(--mut); font-size:14px; margin-top:4px; }
+  .up { color:var(--ok); font-weight:600; }
+  .sug { color:var(--ok); font-size:14px; margin-top:8px; }
+  .sug .link { color:var(--mut); padding:4px 0; display:block; text-decoration:underline; }
   .link { background:none; border:0; color:var(--mut); font-size:15px; padding:8px; }
 </style>
 </head>
@@ -82,6 +85,9 @@ const RUTINA = [
     { n:"Curl de bíceps en banco Scott", s:3, r:12 },
   ]},
 ];
+// Progresión: cuando la vez anterior completaste todas las series con las reps objetivo y el mismo peso,
+// la app precarga ese peso + SUBA kg. Un ejercicio puede tener su propio salto con `sube:5`.
+const SUBA = 2.5;
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
 // Todo se guarda en el teléfono en cada toque. La sesión en curso sobrevive a cerrar la app.
@@ -107,10 +113,23 @@ function ultimaVez(nombre) {
   }
   return null;
 }
+const num = v => parseFloat(String(v).replace(",", "."));
+const fmtKg = n => String(Math.round(n * 100) / 100).replace(".", ",");
+// Devuelve {de, a} si toca subir el peso, o null.
+function sugerencia(e) {
+  const hechas = (ultimaVez(e.n)?.sets ?? []).filter(s => s.done);
+  if (hechas.length < e.s) return null;
+  if (!hechas.every(s => +s.reps >= e.r)) return null;
+  const kgs = hechas.map(s => num(s.kg));
+  if (kgs.some(isNaN) || kgs.some(k => k !== kgs[0]) || kgs[0] <= 0) return null; // sin peso o pesos distintos
+  return { de:kgs[0], a:kgs[0] + (e.sube ?? SUBA) };
+}
 function nuevoEjercicio(e) {
   // Precarga con lo hecho la vez anterior; las series sin dato heredan la última con peso.
   const hechas = (ultimaVez(e.n)?.sets ?? []).filter(s => s.done && s.kg !== "");
-  return { nota:"", sets: Array.from({length:e.s}, (_, k) => {
+  const sube = sugerencia(e);
+  return { nota:"", sube, sets: Array.from({length:e.s}, (_, k) => {
+    if (sube) return { kg:fmtKg(sube.a), reps:e.r, done:false };
     const p = hechas[k] ?? hechas.at(-1);
     return { kg: p?.kg ?? e.kg ?? "", reps: p?.reps ?? e.r, done:false }; // e.kg = peso inicial de SportClub
   }) };
@@ -123,9 +142,18 @@ function nuevaSesion(idx) {
   save(K.cur, cur);
 }
 // Si la rutina cambió con una sesión a medias, suma los ejercicios nuevos sin tocar lo ya cargado.
+// También aplica la progresión a una sesión creada por una versión anterior de la app, si todavía no se tocó.
 function reconciliar(d) {
   let cambio = false;
-  d.ejercicios.forEach(e => { if (!cur.ejercicios[e.n]) { cur.ejercicios[e.n] = nuevoEjercicio(e); cambio = true; } });
+  d.ejercicios.forEach(e => {
+    const x = cur.ejercicios[e.n];
+    if (!x) { cur.ejercicios[e.n] = nuevoEjercicio(e); cambio = true; return; }
+    if (x.sube !== undefined || x.sets.some(s => s.done)) return;
+    x.sube = sugerencia(e); cambio = true;
+    if (x.sube && x.sets.every(s => num(s.kg) === x.sube.de))
+      x.sets.forEach(s => { s.kg = fmtKg(x.sube.a); s.reps = e.r; });
+    else x.sube = null;
+  });
   if (cambio) save(K.cur, cur);
 }
 // La sesión se crea al abrir la pantalla, pero su fecha es la del entrenamiento:
@@ -155,11 +183,13 @@ function render() {
     const yt = "https://www.youtube.com/results?search_query=" + encodeURIComponent(e.n + " técnica");
     h += `<div class="ex ${abierto===e.n?"open":""}">
       <div class="exh" data-open="${esc(e.n)}">
-        <span class="n">${esc(e.n)}<span class="meta">${e.s} × ${e.r}${e.kg ? ` · ${String(e.kg).replace(".", ",")} kg` : ""}</span></span>
+        <span class="n">${esc(e.n)}<span class="meta">${e.s} × ${e.r}${e.kg ? ` · ${String(e.kg).replace(".", ",")} kg` : ""}${x.sube ? ` · <span class="up">↑ ${fmtKg(x.sube.a)} kg</span>` : ""}</span></span>
         <span class="badge ${hechos===e.s?"done":""}">${hechos}/${e.s}</span>
         <a class="yt" href="${yt}" target="_blank" rel="noopener">▶ video</a>
       </div>
       <div class="sets">
+        ${x.sube ? `<div class="sug">La vez pasada completaste ${e.s} × ${e.r} con ${fmtKg(x.sube.de)} kg, así que hoy subís a ${fmtKg(x.sube.a)} kg.
+          <button class="link" data-mantener="${esc(e.n)}">Mantener ${fmtKg(x.sube.de)} kg</button></div>` : ""}
         ${x.sets.map((s, k) => `<div class="row">
           <span class="i">${k+1}</span>
           <div><input inputmode="decimal" value="${esc(s.kg)}" data-e="${esc(e.n)}" data-k="${k}" data-f="kg" placeholder="kg"><label>kg</label></div>
@@ -206,6 +236,11 @@ document.addEventListener("click", ev => {
     nuevaSesion(i); abierto = null; return render();
   }
   if (t.dataset.open !== undefined) { abierto = abierto === t.dataset.open ? null : t.dataset.open; return render(); }
+  if (t.dataset.mantener !== undefined) {
+    const x = cur.ejercicios[t.dataset.mantener];
+    x.sets.forEach(s => { if (!s.done) s.kg = fmtKg(x.sube.de); });
+    x.sube = null; save(K.cur, cur); return render();
+  }
   if (t.dataset.chk !== undefined) {
     const s = cur.ejercicios[t.dataset.chk].sets[t.dataset.k];
     if (!s.done && !empezada(cur)) cur.fecha = new Date().toISOString(); // primera serie del día
