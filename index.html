@@ -50,11 +50,21 @@
   .hacts { display:flex; gap:16px; margin-top:6px; }
   .hacts .link { padding:4px 0; }
   .flabel { font-size:13px; color:var(--mut); display:block; margin-top:8px; }
+  .body { display:block; width:calc(100% - 24px); max-width:420px; margin:4px auto 12px; }
+  .body text { fill:var(--mut); font-size:13px; }
+  .semnav { display:flex; align-items:center; justify-content:space-between; padding:0 8px 4px; color:var(--mut); font-size:14px; }
+  .semnav .link { font-size:24px; padding:4px 14px; }
+  .semnav .link:disabled { opacity:.3; }
+  .mrow { display:flex; align-items:center; gap:10px; }
+  .hist .mrow { color:var(--tx); margin-top:6px; }
+  .mrow .mn { flex:1; }
+  .dot { width:14px; height:14px; border-radius:4px; }
+  nav { display:flex; gap:4px; }
   .link { background:none; border:0; color:var(--mut); font-size:15px; padding:8px; }
 </style>
 </head>
 <body>
-<header><h1 id="h">Entreno</h1><button class="link" id="nav">Historial</button></header>
+<header><h1 id="h">Entreno</h1><nav id="navs"></nav></header>
 <main id="main"></main>
 <script>
 // ─── RUTINA ─────────────────────────────────────────────────────────
@@ -63,31 +73,41 @@
 // así que renombrar un ejercicio corta su "la vez anterior".
 const RUTINA = [
   { dia:"Día 1", foco:"Pecho y tríceps", ejercicios:[
-    { n:"Flexiones con liberación de manos", s:3, r:12 },
-    { n:"Press de pecho en banco plano", s:3, r:12 },
-    { n:"Press banca con mancuernas", s:3, r:12 },
-    { n:"Apertura en máquina", s:3, r:12 },
-    { n:"Extensión de codo en polea", s:3, r:12 },
-    { n:"Extensión de tríceps sobre la cabeza con soga", s:3, r:12 },
+    { n:"Flexiones con liberación de manos", s:3, r:12, m:{pecho:1, triceps:.5, hombros:.5, abdominales:.5} },
+    { n:"Press de pecho en banco plano", s:3, r:12, m:{pecho:1, triceps:.5, hombros:.5} },
+    { n:"Press banca con mancuernas", s:3, r:12, m:{pecho:1, triceps:.5, hombros:.5} },
+    { n:"Apertura en máquina", s:3, r:12, m:{pecho:1} },
+    { n:"Extensión de codo en polea", s:3, r:12, m:{triceps:1} },
+    { n:"Extensión de tríceps sobre la cabeza con soga", s:3, r:12, m:{triceps:1} },
   ]},
   { dia:"Día 2", foco:"Tren inferior y hombros", ejercicios:[
-    { n:"Prensa 45° fija", s:3, r:12, kg:40 },
-    { n:"Sentadilla goblet", s:3, r:12, kg:7.5 },
-    { n:"Estocadas con mancuerna", s:3, r:12, kg:7.5 },
-    { n:"Camilla de femorales", s:3, r:12, kg:30 },
-    { n:"Press hombro", s:3, r:12, kg:7.5 },
-    { n:"Vuelos laterales", s:3, r:12, kg:7.5 },
+    { n:"Prensa 45° fija", s:3, r:12, kg:40, m:{cuadriceps:1, gluteos:.5} },
+    { n:"Sentadilla goblet", s:3, r:12, kg:7.5, m:{cuadriceps:1, gluteos:.5, abdominales:.5} },
+    { n:"Estocadas con mancuerna", s:3, r:12, kg:7.5, m:{cuadriceps:1, gluteos:1, femorales:.5} },
+    { n:"Camilla de femorales", s:3, r:12, kg:30, m:{femorales:1} },
+    { n:"Press hombro", s:3, r:12, kg:7.5, m:{hombros:1, triceps:.5} },
+    { n:"Vuelos laterales", s:3, r:12, kg:7.5, m:{hombros:1} },
   ]},
   { dia:"Día 3", foco:"Espalda y bíceps", ejercicios:[
-    { n:"Jalón al pecho en polea", s:3, r:12 },
-    { n:"Remo Hammer", s:3, r:12 },
-    { n:"Remo gorila", s:3, r:12 },
-    { n:"Curl alterno en banca inclinada", s:3, r:12 },
-    { n:"Curl martillo con mancuerna", s:3, r:12 },
-    { n:"Curl de bíceps en polea", s:3, r:12 },
-    { n:"Curl de bíceps en banco Scott", s:3, r:12 },
+    { n:"Jalón al pecho en polea", s:3, r:12, m:{espalda:1, biceps:.5} },
+    { n:"Remo Hammer", s:3, r:12, m:{espalda:1, trapecio:.5, biceps:.5} },
+    { n:"Remo gorila", s:3, r:12, m:{espalda:1, trapecio:.5, biceps:.5} },
+    { n:"Curl alterno en banca inclinada", s:3, r:12, m:{biceps:1} },
+    { n:"Curl martillo con mancuerna", s:3, r:12, m:{biceps:1, antebrazos:.5} },
+    { n:"Curl de bíceps en polea", s:3, r:12, m:{biceps:1} },
+    { n:"Curl de bíceps en banco Scott", s:3, r:12, m:{biceps:1} },
   ]},
 ];
+// Músculos que trabaja cada ejercicio (en `m`): 1 = principal, .5 = secundario. Sirve para el mapa del cuerpo.
+// Ejercicios que salieron de la rutina pero siguen en el historial:
+const MUSCULOS_VIEJOS = {
+  "Press francés": { triceps:1 },
+  "Remo a caballo con barra": { espalda:1, trapecio:.5, biceps:.5 },
+};
+const NOMBRES = { pecho:"Pecho", hombros:"Hombros", biceps:"Bíceps", triceps:"Tríceps", antebrazos:"Antebrazos",
+  abdominales:"Abdominales", espalda:"Espalda (dorsales)", trapecio:"Trapecio", gluteos:"Glúteos",
+  cuadriceps:"Cuádriceps", femorales:"Femorales", pantorrillas:"Pantorrillas" };
+
 // Progresión: cuando la vez anterior completaste todas las series con las reps objetivo y el mismo peso,
 // la app precarga ese peso + SUBA kg. Un ejercicio puede tener su propio salto con `sube:5`.
 const SUBA = 2.5;
@@ -169,8 +189,12 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">"
 // ─── VISTAS ─────────────────────────────────────────────────────────
 function render() {
   const m = document.getElementById("main");
-  document.getElementById("nav").textContent = { hoy:"Historial", hist:"Entrenar", edit:"Volver" }[vista];
+  const destinos = { hoy:["musc","hist"], hist:["hoy","musc"], musc:["hoy","hist"], edit:["hist"] }[vista];
+  const etiqueta = { hoy:"Entrenar", hist:"Historial", musc:"Músculos" };
+  document.getElementById("navs").innerHTML = destinos.map(v =>
+    `<button class="link" data-vista="${v}">${vista === "edit" ? "Volver" : etiqueta[v]}</button>`).join("");
   if (vista === "hist") return renderHist(m);
+  if (vista === "musc") return renderMusc(m);
   if (vista === "edit") return renderEdit(m);
   if (!cur || !RUTINA.some(r => r.dia === cur.dia)) nuevaSesion(proximoDia());
   const idx = RUTINA.findIndex(d => d.dia === cur.dia);
@@ -248,6 +272,104 @@ function renderEdit(m) {
   m.innerHTML = h;
 }
 
+// ─── MAPA DEL CUERPO ───────────────────────────────────────────────
+// Semana: series hechas por músculo (principal cuenta 1, secundario ½), de lunes a domingo.
+// Día N: series que la rutina de ese día le pone a cada músculo.
+let mVista = "sem", mSemana = 0;  // mSemana: 0 = esta semana, -1 = la anterior...
+const ESCALA = { sem:20, dia:12 };  // series que pintan el rojo más fuerte
+function lunes(off) { const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - (d.getDay()+6)%7 + 7*off); return d; }
+function musculosDe(nombre) {
+  for (const d of RUTINA) { const e = d.ejercicios.find(e => e.n === nombre); if (e) return e.m ?? {}; }
+  return MUSCULOS_VIEJOS[nombre] ?? null;
+}
+function seriesSemana(off) {
+  const ini = lunes(off), fin = lunes(off + 1), tot = {}, sinMapa = new Set();
+  let sesiones = 0;
+  const todas = cur && empezada(cur) ? [...hist, cur] : hist;
+  todas.forEach(s => {
+    const f = new Date(s.fecha);
+    if (f < ini || f >= fin) return;
+    sesiones++;
+    Object.entries(s.ejercicios).forEach(([n, e]) => {
+      const hechas = e.sets.filter(x => x.done).length;
+      if (!hechas) return;
+      const m = musculosDe(n);
+      if (!m) return sinMapa.add(n);
+      Object.entries(m).forEach(([k, w]) => { tot[k] = (tot[k] ?? 0) + hechas * w; });
+    });
+  });
+  return { tot, sesiones, sinMapa:[...sinMapa], ini, fin };
+}
+function seriesDia(d) {
+  const tot = {};
+  d.ejercicios.forEach(e => Object.entries(e.m ?? {}).forEach(([k, w]) => { tot[k] = (tot[k] ?? 0) + e.s * w; }));
+  return tot;
+}
+// Siluetas simples de frente y espalda (viewBox 0 0 200 400 cada una).
+const BASE = `<circle cx="100" cy="28" r="15"/><rect x="93" y="40" width="14" height="14" rx="4"/>
+  <path d="M60 58 Q100 48 140 58 L133 120 Q128 160 127 196 L73 196 Q72 160 67 120 Z"/>
+  <path d="M73 190 L127 190 L131 228 L69 228 Z"/>
+  <rect x="42" y="60" width="19" height="82" rx="9"/><rect x="139" y="60" width="19" height="82" rx="9"/>
+  <rect x="39" y="140" width="17" height="74" rx="8"/><rect x="144" y="140" width="17" height="74" rx="8"/>
+  <circle cx="47" cy="222" r="8"/><circle cx="153" cy="222" r="8"/>
+  <rect x="71" y="222" width="28" height="94" rx="12"/><rect x="101" y="222" width="28" height="94" rx="12"/>
+  <rect x="74" y="316" width="22" height="72" rx="9"/><rect x="104" y="316" width="22" height="72" rx="9"/>
+  <ellipse cx="84" cy="392" rx="12" ry="5"/><ellipse cx="116" cy="392" rx="12" ry="5"/>`;
+const FRENTE = [
+  ["hombros", `<ellipse cx="56" cy="69" rx="12" ry="11"/><ellipse cx="144" cy="69" rx="12" ry="11"/>`],
+  ["pecho", `<path d="M70 72 Q84 63 98 69 L98 100 Q84 107 70 98 Z"/><path d="M102 69 Q116 63 130 72 L130 98 Q116 107 102 100 Z"/>`],
+  ["biceps", `<ellipse cx="52" cy="106" rx="7" ry="22"/><ellipse cx="148" cy="106" rx="7" ry="22"/>`],
+  ["antebrazos", `<ellipse cx="47" cy="172" rx="6" ry="25"/><ellipse cx="153" cy="172" rx="6" ry="25"/>`],
+  ["abdominales", `<rect x="86" y="108" width="28" height="74" rx="9"/>`],
+  ["cuadriceps", `<ellipse cx="85" cy="264" rx="11" ry="38"/><ellipse cx="115" cy="264" rx="11" ry="38"/>`],
+];
+const ESPALDA = [
+  ["trapecio", `<path d="M84 52 L116 52 L112 80 L100 94 L88 80 Z"/>`],
+  ["hombros", `<ellipse cx="56" cy="69" rx="12" ry="11"/><ellipse cx="144" cy="69" rx="12" ry="11"/>`],
+  ["espalda", `<path d="M70 80 L96 94 L96 152 Q83 142 73 128 Z"/><path d="M130 80 L104 94 L104 152 Q117 142 127 128 Z"/>`],
+  ["triceps", `<ellipse cx="52" cy="106" rx="7" ry="22"/><ellipse cx="148" cy="106" rx="7" ry="22"/>`],
+  ["antebrazos", `<ellipse cx="47" cy="172" rx="6" ry="25"/><ellipse cx="153" cy="172" rx="6" ry="25"/>`],
+  ["gluteos", `<ellipse cx="87" cy="210" rx="13" ry="14"/><ellipse cx="113" cy="210" rx="13" ry="14"/>`],
+  ["femorales", `<ellipse cx="85" cy="270" rx="11" ry="35"/><ellipse cx="115" cy="270" rx="11" ry="35"/>`],
+  ["pantorrillas", `<ellipse cx="85" cy="346" rx="9" ry="27"/><ellipse cx="115" cy="346" rx="9" ry="27"/>`],
+];
+const color = (v, max) => v ? `rgba(255,59,48,${(.25 + .75 * Math.min(v / max, 1)).toFixed(2)})` : "#3a3a3c";
+const fmtSeries = v => String(Math.round(v * 2) / 2).replace(".", ",");
+function cuerpo(tot, max) {
+  const capa = arr => arr.map(([k, d]) => `<g fill="${color(tot[k] ?? 0, max)}"><title>${NOMBRES[k]}: ${fmtSeries(tot[k] ?? 0)} series</title>${d}</g>`).join("");
+  return `<svg class="body" viewBox="0 0 400 412" role="img" aria-label="Mapa de músculos">
+    <g fill="#242426">${BASE}</g>${capa(FRENTE)}
+    <g transform="translate(200 0)"><g fill="#242426">${BASE}</g>${capa(ESPALDA)}</g>
+    <text x="100" y="410" text-anchor="middle">Frente</text><text x="300" y="410" text-anchor="middle">Espalda</text></svg>`;
+}
+function renderMusc(m) {
+  document.getElementById("h").textContent = "Músculos";
+  let h = `<div class="tabs"><button class="tab ${mVista==="sem"?"on":""}" data-mvista="sem">Semana</button>${RUTINA.map((r, i) =>
+    `<button class="tab ${mVista==String(i)?"on":""}" data-mvista="${i}">${r.dia}</button>`).join("")}</div>`;
+  let tot, max, pie;
+  if (mVista === "sem") {
+    const w = seriesSemana(mSemana);
+    tot = w.tot; max = ESCALA.sem;
+    const f = d => d.toLocaleDateString("es-AR", { day:"numeric", month:"short" });
+    h += `<div class="semnav"><button class="link" data-msem="-1">‹</button>
+      <span>${mSemana === 0 ? "Esta semana" : mSemana === -1 ? "Semana pasada" : ""} ${f(w.ini)} al ${f(new Date(w.fin - 1))} · ${w.sesiones} ${w.sesiones === 1 ? "sesión" : "sesiones"}</span>
+      <button class="link" data-msem="1" ${mSemana >= 0 ? "disabled" : ""}>›</button></div>`;
+    pie = `Series hechas por músculo (un músculo secundario suma media serie). Rojo pleno = ${max} series o más en la semana.`;
+    if (w.sinMapa.length) pie += ` Sin asignar: ${w.sinMapa.map(esc).join(", ")}.`;
+  } else {
+    const d = RUTINA[+mVista];
+    tot = seriesDia(d); max = ESCALA.dia;
+    h += `<div class="title">${esc(d.foco)}: series que pone la rutina</div>`;
+    pie = `Rojo pleno = ${max} series o más en el día.`;
+  }
+  h += cuerpo(tot, max);
+  const filas = Object.keys(NOMBRES).map(k => [k, tot[k] ?? 0]).sort((a, b) => b[1] - a[1]);
+  h += `<div class="hist">${filas.map(([k, v]) => `<div class="mrow"><span class="dot" style="background:${color(v, max)}"></span>
+    <span class="mn">${NOMBRES[k]}</span><span>${fmtSeries(v)}</span></div>`).join("")}</div>
+    <p class="empty">${pie}</p>`;
+  m.innerHTML = h;
+}
+
 // ─── EVENTOS ────────────────────────────────────────────────────────
 // "change" además de "input": el selector de fecha del iPhone a veces solo avisa con "change".
 const alEscribir = ev => {
@@ -272,7 +394,9 @@ document.addEventListener("change", alEscribir);
 document.addEventListener("click", ev => {
   const t = ev.target.closest("button, .exh, a");
   if (!t || t.tagName === "A") return;
-  if (t.id === "nav") { vista = vista === "hoy" ? "hist" : vista === "hist" ? "hoy" : "hist"; editando = null; return render(); }
+  if (t.dataset.vista) { vista = t.dataset.vista; editando = null; scrollTo(0, 0); return render(); }
+  if (t.dataset.mvista !== undefined) { mVista = t.dataset.mvista; return render(); }
+  if (t.dataset.msem) { mSemana += +t.dataset.msem; return render(); }
   if (t.dataset.borrar !== undefined) {
     const s = hist[+t.dataset.borrar];
     if (!confirm(`Borrar la sesión del ${fmtFecha(s.fecha)} (${s.dia})? No se puede deshacer.`)) return;
