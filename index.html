@@ -13,7 +13,7 @@
   :root { --bg:#111; --card:#1d1d1f; --line:#2c2c2e; --tx:#f5f5f7; --mut:#8e8e93; --acc:#ff3b30; --ok:#30d158; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; background:var(--bg); color:var(--tx); font:17px/1.35 -apple-system,system-ui,sans-serif;
-         padding:env(safe-area-inset-top) 0 calc(90px + env(safe-area-inset-bottom)); }
+         padding:env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
   header { padding:16px 16px 8px; display:flex; justify-content:space-between; align-items:center; }
   h1 { font-size:26px; margin:0; }
   .tabs { display:flex; gap:8px; padding:0 16px 12px; }
@@ -41,12 +41,6 @@
   .btn { display:block; width:calc(100% - 24px); margin:14px 12px; padding:15px; border-radius:14px; border:0; font-size:17px; font-weight:700; background:var(--acc); color:#fff; }
   .btn.sec { background:var(--card); color:var(--tx); border:1px solid var(--line); }
   .empty { margin:20px 16px; color:var(--mut); }
-  #timer { position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); background:#000; border:1px solid var(--line);
-           border-radius:16px; padding:10px 14px; display:flex; align-items:center; gap:10px; }
-  #timer .t { font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; flex:1; }
-  #timer.alarm { border-color:var(--ok); }
-  #timer.alarm .t { color:var(--ok); }
-  #timer button { padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-size:15px; }
   .hist { background:var(--card); margin:0 12px 10px; border-radius:14px; padding:12px 16px; }
   .hist b { display:block; }
   .hist div { color:var(--mut); font-size:14px; margin-top:4px; }
@@ -56,10 +50,6 @@
 <body>
 <header><h1 id="h">Entreno</h1><button class="link" id="nav">Historial</button></header>
 <main id="main"></main>
-<div id="timer">
-  <span class="t" id="tt">1:30</span>
-  <button data-d="-15">−15</button><button data-d="15">+15</button><button id="tgo">▶︎</button>
-</div>
 <script>
 // ─── RUTINA ─────────────────────────────────────────────────────────
 // Fuente: app de SportClub Palmares, "AG- 3 x semana Hipertrofia pérdida de tejido adiposo".
@@ -92,7 +82,6 @@ const RUTINA = [
     { n:"Curl de bíceps en banco Scott", s:3, r:12 },
   ]},
 ];
-const DESCANSO = 90; // segundos por default
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
 // Todo se guarda en el teléfono en cada toque. La sesión en curso sobrevive a cerrar la app.
@@ -218,7 +207,6 @@ document.addEventListener("click", ev => {
   if (t.dataset.chk !== undefined) {
     const s = cur.ejercicios[t.dataset.chk].sets[t.dataset.k];
     s.done = !s.done; save(K.cur, cur);
-    if (s.done) timerStart();
     return render();
   }
   if (t.id === "fin") {
@@ -247,34 +235,7 @@ document.addEventListener("click", ev => {
     };
     return i.click();
   }
-  if (t.dataset.d) { timerAdd(+t.dataset.d); return; }
-  if (t.id === "tgo") { fin ? timerStop() : timerStart(); return; }
 });
-
-// ─── TIMER ──────────────────────────────────────────────────────────
-// Cuenta contra un timestamp, así sigue bien aunque el teléfono bloquee la pantalla.
-let fin = null, dur = DESCANSO, ctx = null;
-const tt = document.getElementById("tt"), tw = document.getElementById("timer"), tgo = document.getElementById("tgo");
-function beep() {
-  try {
-    ctx ??= new AudioContext();
-    [0, .25, .5].forEach(o => { const g = ctx.createGain(), osc = ctx.createOscillator();
-      osc.frequency.value = 880; osc.connect(g); g.connect(ctx.destination);
-      g.gain.setValueAtTime(.3, ctx.currentTime + o); osc.start(ctx.currentTime + o); osc.stop(ctx.currentTime + o + .15); });
-  } catch {}
-}
-function timerStart() { ctx ??= new AudioContext(); fin = Date.now() + dur * 1000; tw.classList.remove("alarm"); tick(); }
-function timerStop() { fin = null; tw.classList.remove("alarm"); tgo.textContent = "▶︎"; tt.textContent = fmt(dur); }
-function timerAdd(d) { if (fin) fin += d * 1000; else { dur = Math.max(15, dur + d); tt.textContent = fmt(dur); } }
-const fmt = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
-function tick() {
-  if (!fin) return;
-  tgo.textContent = "■";
-  const r = Math.ceil((fin - Date.now()) / 1000);
-  if (r <= 0) { tt.textContent = "¡Listo!"; tw.classList.add("alarm"); beep(); fin = null; tgo.textContent = "▶︎"; return; }
-  tt.textContent = fmt(r); setTimeout(tick, 250);
-}
-tt.textContent = fmt(dur);
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 render();
