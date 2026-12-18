@@ -136,7 +136,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v16";
+const VERSION = "entreno-v17";
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
 // Todo se guarda en el teléfono en cada toque. La sesión en curso sobrevive a cerrar la app.
@@ -284,6 +284,8 @@ function renderHist(m) {
 
 // ─── DOLOR ─────────────────────────────────────────────────────────
 const ZONAS = ["Lumbar", "Cervical", "Hombro", "Codo", "Muñeca", "Cadera", "Rodilla", "Tobillo"];
+// Un registro puede tener varias zonas: se guardan en `zona` separadas por coma ("Cadera, Lumbar").
+const partesZona = z => (z ?? "").split(",").map(x => x.trim()).filter(Boolean);
 function renderDolor(m) {
   document.getElementById("h").textContent = "Dolor";
   let h = `<button class="btn" id="nuevodolor">Registrar dolor</button>`;
@@ -297,14 +299,14 @@ function renderDolor(m) {
 }
 function renderDolorForm(m) {
   const d = editando.s;
-  const zonas = [...new Set([...dolor.map(x => x.zona).filter(Boolean), ...ZONAS])];
+  const zonas = [...new Set([...ZONAS, ...dolor.flatMap(x => partesZona(x.zona))])], elegidas = partesZona(d.zona);
   document.getElementById("h").textContent = editando.i === null ? "Registrar dolor" : "Editar dolor";
   m.innerHTML = `<div class="ex open"><div class="sets">
       <label class="flabel">Fecha</label>
       <input class="note" type="date" value="${aInputFecha(d.fecha)}" data-dfecha="1">
-      <label class="flabel">Zona</label>
-      <div class="chips">${zonas.map(z => `<button class="chip ${d.zona===z?"on":""}" data-dzonab="${esc(z)}">${esc(z)}</button>`).join("")}</div>
-      <input class="note" value="${esc(d.zona)}" data-dzona="1" placeholder="u otra zona">
+      <label class="flabel">Zona (podés marcar varias)</label>
+      <div class="chips">${zonas.map(z => `<button class="chip ${elegidas.includes(z)?"on":""}" data-dzonab="${esc(z)}">${esc(z)}</button>`).join("")}</div>
+      <input class="note" value="${esc(d.zona)}" data-dzona="1" placeholder="u otra zona (separá con comas)">
       <label class="flabel">Intensidad (0 = nada, 10 = el peor dolor)</label>
       <div class="ints dol">${Array.from({length:11}, (_, k) => `<button class="chk ${d.int===k?"on":""}" data-dint="${k}">${k}</button>`).join("")}</div>
       <label class="flabel">Comentario</label>
@@ -613,7 +615,11 @@ document.addEventListener("click", ev => {
     if (!confirm(`Borrar el registro del ${fmtFecha(d.fecha)} (${d.zona || "sin zona"})? No se puede deshacer.`)) return;
     dolor.splice(+t.dataset.dborrar, 1); save(K.dolor, dolor); return render();
   }
-  if (t.dataset.dzonab !== undefined) { editando.s.zona = t.dataset.dzonab; return render(); }
+  if (t.dataset.dzonab !== undefined) {   // cada botón de zona se prende o se apaga, sin tocar las demás
+    const z = t.dataset.dzonab, el = partesZona(editando.s.zona);
+    editando.s.zona = (el.includes(z) ? el.filter(x => x !== z) : [...el, z]).join(", ");
+    return render();
+  }
   if (t.dataset.dint !== undefined) { editando.s.int = +t.dataset.dint; return render(); }
   if (t.id === "dguardar") {
     const d = editando.s;
