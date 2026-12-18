@@ -14,7 +14,8 @@
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; background:var(--bg); color:var(--tx); font:17px/1.35 -apple-system,system-ui,sans-serif;
          padding:env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
-  header { padding:16px 16px 8px; display:flex; justify-content:space-between; align-items:center; }
+  .ver { font-size:11px; color:var(--mut); text-align:center; padding-top:4px; }
+  header { padding:6px 16px 8px; display:flex; justify-content:space-between; align-items:center; }
   h1 { font-size:24px; margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .tabs { display:flex; gap:8px; padding:0 16px 12px; }
   .tab { flex:1; padding:12px 0; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-size:16px; font-weight:600; }
@@ -81,6 +82,7 @@
 </style>
 </head>
 <body>
+<div class="ver" id="ver"></div>
 <header><h1 id="h">Entreno</h1><div class="hder"><nav id="navs"></nav><button class="link" id="fbabrir" aria-label="Mandar feedback">💬</button></div></header>
 <main id="main"></main>
 <div id="fb"></div>
@@ -136,7 +138,8 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v17";
+const VERSION = "entreno-v18";
+document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
 // Todo se guarda en el teléfono en cada toque. La sesión en curso sobrevive a cerrar la app.
