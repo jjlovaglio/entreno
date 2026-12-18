@@ -15,7 +15,7 @@
   body { margin:0; background:var(--bg); color:var(--tx); font:17px/1.35 -apple-system,system-ui,sans-serif;
          padding:env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
   header { padding:16px 16px 8px; display:flex; justify-content:space-between; align-items:center; }
-  h1 { font-size:24px; margin:0; }
+  h1 { font-size:24px; margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .tabs { display:flex; gap:8px; padding:0 16px 12px; }
   .tab { flex:1; padding:12px 0; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-size:16px; font-weight:600; }
   .tab.on { background:var(--acc); border-color:var(--acc); }
@@ -72,11 +72,18 @@
   .tabs.act { padding:0; margin-top:8px; }
   .note.big { font-size:20px; text-align:center; }
   .link { background:none; border:0; color:var(--mut); font-size:15px; padding:8px; }
+  .hder { display:flex; align-items:center; }
+  #fbabrir { font-size:20px; padding:8px 4px 8px 8px; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.7); display:flex; align-items:flex-start; z-index:10;
+           padding:calc(env(safe-area-inset-top) + 40px) 0 0; }
+  .modal .ex { width:100%; }
+  .modal .ctx { color:var(--mut); font-size:13px; margin-top:6px; }
 </style>
 </head>
 <body>
-<header><h1 id="h">Entreno</h1><nav id="navs"></nav></header>
+<header><h1 id="h">Entreno</h1><div class="hder"><nav id="navs"></nav><button class="link" id="fbabrir" aria-label="Mandar feedback">💬</button></div></header>
 <main id="main"></main>
+<div id="fb"></div>
 <script>
 // ─── RUTINA ─────────────────────────────────────────────────────────
 // Fuente: app de SportClub Palmares, "AG- 3 x semana Hipertrofia pérdida de tejido adiposo".
@@ -128,9 +135,12 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 // la app precarga ese peso + SUBA kg. Un ejercicio puede tener su propio salto con `sube:5`.
 const SUBA = 2.5;
 
+// Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
+const VERSION = "entreno-v15";
+
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
 // Todo se guarda en el teléfono en cada toque. La sesión en curso sobrevive a cerrar la app.
-const K = { hist:"entreno.historial.v1", cur:"entreno.encurso.v1", dolor:"entreno.dolor.v1" };
+const K = { hist:"entreno.historial.v1", cur:"entreno.encurso.v1", dolor:"entreno.dolor.v1", fb:"entreno.feedback.borrador" };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 if (navigator.storage?.persist) navigator.storage.persist();
@@ -448,10 +458,76 @@ function renderMusc(m) {
   m.innerHTML = h;
 }
 
+// ─── FEEDBACK ──────────────────────────────────────────────────────
+// El botón 💬 abre una nota encima de la pantalla actual (no la cambia). Al enviar abre en GitHub
+// un issue nuevo ya escrito, con la etiqueta feedback, y vos lo confirmás ahí. La app no guarda claves.
+const REPO = "jjlovaglio/entreno";
+const FB_MAX = 800;   // letras de la nota
+const ESTADO_MAX = 1500; // letras del estado
+const URL_MAX = 7000;     // largo máximo del enlace a GitHub (por encima de ~8000 puede fallar)
+function pantallaActual() {
+  if (vista === "hoy") return `Entrenar (${cur?.dia ?? "?"})${abierto ? `, ejercicio abierto: ${abierto}` : ""}`;
+  if (vista === "musc") return `Músculos (${mVista === "sem" ? "Semana" : RUTINA[+mVista]?.dia})`;
+  return { hist:"Historial", dolor:"Dolor", dolorf:"Registrar o editar dolor", edit:"Editar sesión", act:"Otra actividad" }[vista] ?? vista;
+}
+// Foto de lo que se ve en pantalla (en vez de una captura): los datos de esa vista, en JSON compacto.
+function estadoActual() {
+  const sets = x => x.sets.map(s => `${s.kg || "–"}×${s.reps}${s.done ? "✓" : ""}`).join(" ");
+  if (vista === "hoy" && cur) {
+    const ab = abierto && cur.ejercicios[abierto];
+    return { dia:cur.dia, empezada:empezada(cur), fecha:cur.fecha,
+      abierto: ab ? { n:abierto, sets:sets(ab), sube:ab.sube, nota:ab.nota || undefined, ultimaVez:ultimaVez(abierto)?.sets?.filter(s => s.done).map(s => `${s.kg}×${s.reps}`).join(" ") } : undefined,
+      ejercicios: Object.fromEntries(Object.entries(cur.ejercicios).map(([n, x]) => [n, sets(x)])) };
+  }
+  if (vista === "musc") {
+    const w = mVista === "sem" ? seriesSemana(mSemana) : { tot:seriesDia(RUTINA[+mVista]) };
+    return { mVista, mSemana, sesiones:w.sesiones, sinMapa:w.sinMapa, tot:Object.fromEntries(Object.entries(w.tot).map(([k, v]) => [k, Math.round(v * 10) / 10])) };
+  }
+  if (vista === "hist") return { sesiones:hist.length, ultimas:hist.slice(-3).map(s => ({ fecha:s.fecha, dia:s.dia, ej:Object.keys(s.ejercicios).length })) };
+  if (vista === "dolor") return { registros:dolor.length, ultimo:dolor.at(-1) };
+  if (editando) {
+    const s = editando.s;
+    return { nuevo:editando.i === null, ...s, ejercicios: s.ejercicios && Object.fromEntries(Object.entries(s.ejercicios).map(([n, x]) => [n, sets(x)])) };
+  }
+  return {};
+}
+function estadoTexto() {
+  let j; try { j = JSON.stringify(estadoActual()); } catch (e) { j = `(no se pudo leer: ${e.message})`; }
+  return j.length > ESTADO_MAX ? j.slice(0, ESTADO_MAX) + "… (cortado)" : j;
+}
+let fbPantalla = null, fbEstado = null; // se toman al abrir la nota: lo que veías cuando la escribiste
+function abrirFeedback() {
+  fbPantalla = pantallaActual();
+  fbEstado = estadoTexto();
+  document.getElementById("fb").innerHTML = `<div class="modal"><div class="ex open"><div class="sets">
+    <label class="flabel">Feedback sobre la app</label>
+    <textarea class="note" rows="5" maxlength="${FB_MAX}" id="fbtexto" placeholder="Qué falla, qué cambiarías o qué te gustaría que haga…">${esc(localStorage.getItem(K.fb) ?? "")}</textarea>
+    <div class="ctx">Se agrega solo: pantalla «${esc(fbPantalla)}», los datos que se ven en ella, versión ${VERSION} y la fecha. Si es algo visual, sacá una captura y adjuntala en GitHub antes de crear el issue.</div>
+    <button class="btn" id="fbenviar">Enviar</button>
+    <button class="btn sec" id="fbcerrar">Cancelar</button>
+  </div></div></div>`;
+  document.getElementById("fbtexto").focus();
+}
+function cerrarFeedback() { document.getElementById("fb").innerHTML = ""; }
+function urlIssue(texto) {
+  const t = texto.trim().replace(/\s+/g, " ");
+  const titulo = "Feedback: " + (t.length > 60 ? t.slice(0, 57).trimEnd() + "…" : t);
+  const fecha = new Date().toLocaleString("es-AR", { dateStyle:"medium", timeStyle:"short" });
+  // Si el enlace queda largo (muchas tildes se codifican largo), se recorta el estado, nunca tu nota.
+  let est = fbEstado, url;
+  for (;;) {
+    const cuerpo = `${texto.trim()}\n\n---\nPantalla: ${fbPantalla}\nVersión: ${VERSION}\nFecha: ${fecha}\n\nEstado:\n\`\`\`json\n${est}\n\`\`\``;
+    url = `https://github.com/${REPO}/issues/new?` + new URLSearchParams({ title:titulo, body:cuerpo, labels:"feedback" });
+    if (url.length <= URL_MAX || est.length < 50) return url;
+    est = est.slice(0, Math.floor(est.length * .8)) + "… (cortado)";
+  }
+}
+
 // ─── EVENTOS ────────────────────────────────────────────────────────
 // "change" además de "input": el selector de fecha del iPhone a veces solo avisa con "change".
 const alEscribir = ev => {
   const t = ev.target;
+  if (t.id === "fbtexto") return localStorage.setItem(K.fb, t.value); // borrador: no se pierde si cerrás la app
   if (t.dataset.f) cur.ejercicios[t.dataset.e].sets[t.dataset.k][t.dataset.f] = t.value;
   if (vista === "dolorf") {
     const d = editando.s;
@@ -482,8 +558,17 @@ const alEscribir = ev => {
 document.addEventListener("input", alEscribir);
 document.addEventListener("change", alEscribir);
 document.addEventListener("click", ev => {
-  const t = ev.target.closest("button, .exh, a");
+  const t = ev.target.closest("button, .exh, a, .modal");
   if (!t || t.tagName === "A") return;
+  if (t.id === "fbabrir") return abrirFeedback();
+  if (t.id === "fbcerrar" || t.classList.contains("modal") && ev.target === t) return cerrarFeedback();
+  if (t.id === "fbenviar") {
+    const texto = document.getElementById("fbtexto").value;
+    if (!texto.trim()) return alert("Escribí qué querés contar.");
+    window.open(urlIssue(texto), "_blank");
+    localStorage.removeItem(K.fb); return cerrarFeedback();
+  }
+  if (t.classList.contains("modal")) return;
   if (t.dataset.vista) { vista = t.dataset.vista; editando = null; scrollTo(0, 0); return render(); }
   if (t.dataset.mvista !== undefined) { mVista = t.dataset.mvista; return render(); }
   if (t.dataset.msem) { mSemana += +t.dataset.msem; return render(); }
