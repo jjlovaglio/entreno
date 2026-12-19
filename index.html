@@ -97,7 +97,7 @@
 // ─── RUTINA ─────────────────────────────────────────────────────────
 // Fuente: app de SportClub Palmares, "AG- 3 x semana Hipertrofia pérdida de tejido adiposo".
 // Para cambiar la rutina se edita SOLO este bloque. El historial se guarda por nombre de ejercicio,
-// así que renombrar un ejercicio corta su "la vez anterior".
+// así que para renombrar un ejercicio sumá el nombre viejo en RENOMBRES (así no se corta su "la vez anterior").
 const RUTINA = [
   { dia:"Día 1", foco:"Pecho y tríceps", ejercicios:[
     { n:"Flexiones con liberación de manos", s:3, r:12, m:{pecho:1, triceps:.5, hombros:.5, abdominales:.5}, g:"flexiones", gn:"Flexión común; en la tuya, abajo soltás las manos del piso un instante" },
@@ -121,7 +121,7 @@ const RUTINA = [
     { n:"Remo sentado en polea baja", s:3, r:12, m:{espalda:1, trapecio:.5, biceps:.5}, g:"remo-polea-baja" }, // reemplaza al remo gorila (issue #4)
     { n:"Curl alterno en banca inclinada", s:3, r:12, m:{biceps:1}, g:"curl-inclinado" },
     { n:"Curl martillo con mancuerna", s:3, r:12, m:{biceps:1, antebrazos:.5}, g:"curl-martillo" },
-    { n:"Curl de bíceps en polea", s:3, r:12, m:{biceps:1}, g:"curl-polea" },
+    { n:"Curl de bíceps individual con polea", s:3, r:12, m:{biceps:1}, g:"curl-polea" },
     { n:"Curl de bíceps en banco Scott", s:3, r:12, m:{biceps:1}, g:"curl-scott" },
   ]},
 ];
@@ -150,7 +150,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v21";
+const VERSION = "entreno-v22";
 document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
@@ -162,6 +162,19 @@ if (navigator.storage?.persist) navigator.storage.persist();
 
 let hist = load(K.hist, []);       // [{fecha, dia, ejercicios:{nombre:{sets:[{kg,reps}], nota}}}]
 let cur  = load(K.cur, null);      // sesión en curso, mismo formato + done flags
+// Ejercicios renombrados: nombre viejo → nombre nuevo. Al abrir la app se pasan el historial y la sesión en curso.
+const RENOMBRES = { "Curl de bíceps en polea":"Curl de bíceps individual con polea" };
+function renombrar() {
+  let cambio = false;
+  for (const s of [...hist, cur].filter(Boolean))
+    for (const [viejo, nuevo] of Object.entries(RENOMBRES))
+      if (s.ejercicios?.[viejo] && !s.ejercicios[nuevo]) {
+        s.ejercicios = Object.fromEntries(Object.entries(s.ejercicios).map(([n, x]) => [n === viejo ? nuevo : n, x])); // mantiene el orden
+        cambio = true;
+      }
+  if (cambio) { save(K.hist, hist); if (cur) save(K.cur, cur); }
+}
+renombrar();
 let dolor = load(K.dolor, []);     // [{fecha, zona, int (0-10), com}]: aparte del entrenamiento, no toca mapa ni progresión
 let vista = "hoy";                 // "hoy" | "hist" | "edit"
 let editando = null;               // {i, s}: copia de hist[i] mientras se edita
