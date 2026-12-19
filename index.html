@@ -111,7 +111,7 @@ const RUTINA = [
   { dia:"Día 3", foco:"Espalda y bíceps", ejercicios:[
     { n:"Jalón al pecho en polea", s:3, r:12, m:{espalda:1, biceps:.5} },
     { n:"Remo Hammer", s:3, r:12, m:{espalda:1, trapecio:.5, biceps:.5} },
-    { n:"Remo gorila", s:3, r:12, m:{espalda:1, trapecio:.5, biceps:.5} },
+    { n:"Remo sentado en polea baja", s:3, r:12, m:{espalda:1, trapecio:.5, biceps:.5} }, // reemplaza al remo gorila (issue #4)
     { n:"Curl alterno en banca inclinada", s:3, r:12, m:{biceps:1} },
     { n:"Curl martillo con mancuerna", s:3, r:12, m:{biceps:1, antebrazos:.5} },
     { n:"Curl de bíceps en polea", s:3, r:12, m:{biceps:1} },
@@ -123,6 +123,7 @@ const RUTINA = [
 const MUSCULOS_VIEJOS = {
   "Press francés": { triceps:1 },
   "Remo a caballo con barra": { espalda:1, trapecio:.5, biceps:.5 },
+  "Remo gorila": { espalda:1, trapecio:.5, biceps:.5 },
 };
 const NOMBRES = { pecho:"Pecho", hombros:"Hombros", biceps:"Bíceps", triceps:"Tríceps", antebrazos:"Antebrazos",
   abdominales:"Abdominales", espalda:"Espalda (dorsales)", trapecio:"Trapecio", gluteos:"Glúteos",
@@ -140,7 +141,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v19";
+const VERSION = "entreno-v20";
 document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
@@ -210,6 +211,9 @@ function reconciliar(d) {
       x.sets.forEach(s => { s.kg = fmtKg(x.sube.a); s.reps = e.r; });
     else x.sube = null;
   });
+  // Y saca los que salieron de la rutina, si todavía no tienen ninguna serie hecha.
+  for (const [n, x] of Object.entries(cur.ejercicios))
+    if (!d.ejercicios.some(e => e.n === n) && !x.sets.some(s => s.done)) { delete cur.ejercicios[n]; cambio = true; }
   if (cambio) save(K.cur, cur);
 }
 // La sesión se crea al abrir la pantalla, pero su fecha es la del entrenamiento:
