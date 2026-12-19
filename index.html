@@ -130,7 +130,9 @@ const NOMBRES = { pecho:"Pecho", hombros:"Hombros", biceps:"Bíceps", triceps:"T
 
 // Otras actividades (no de fuerza). Se guardan en el historial como {act:true, dia:"Pilates", fecha, min, int, ejercicios:{}}.
 // En el mapa del cuerpo cada sesión vale (minutos / 15) × (intensidad / 10) series: una hora a 7/10 ≈ 2,8 series.
-const ACTIVIDADES = { Pilates:{ abdominales:1 }, Spinning:{ cuadriceps:1, gluteos:.5, pantorrillas:.5 } };
+// Pádel: piernas como principal; hombros, antebrazos y abdominales (giro) como secundarios.
+const ACTIVIDADES = { Pilates:{ abdominales:1 }, Spinning:{ cuadriceps:1, gluteos:.5, pantorrillas:.5 },
+  "Pádel":{ cuadriceps:1, gluteos:.5, pantorrillas:.5, hombros:.5, antebrazos:.5, abdominales:.5 } };
 const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 
 // Progresión: cuando la vez anterior completaste todas las series con las reps objetivo y el mismo peso,
@@ -138,7 +140,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v18";
+const VERSION = "entreno-v19";
 document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
@@ -266,13 +268,13 @@ function render() {
     </div>`;
   });
   if (d.ejercicios.length) h += `<button class="btn" id="fin">Terminar entrenamiento</button>`;
-  h += `<button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning)</button>`;
+  h += `<button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning, pádel)</button>`;
   m.innerHTML = h;
 }
 
 function renderHist(m) {
   document.getElementById("h").textContent = "Historial";
-  let h = `<button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning)</button>`;
+  let h = `<button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning, pádel)</button>`;
   if (!hist.length) h += `<p class="empty">Todavía no terminaste ningún entrenamiento.</p>`;
   hist.map((s, i) => [s, i]).reverse().forEach(([s, i]) => {
     h += `<div class="hist"><b>${fmtFecha(s.fecha)} · ${esc(s.dia)}</b>${s.act ? `<div>${esc(s.min)} min · intensidad ${esc(s.int)}/10</div>` : ""}${Object.entries(s.ejercicios)
@@ -464,7 +466,7 @@ function renderMusc(m) {
     h += `<div class="semnav"><button class="link" data-msem="-1">‹</button>
       <span>${mSemana === 0 ? "Esta semana" : mSemana === -1 ? "Semana pasada" : ""} ${f(w.ini)} al ${f(new Date(w.fin - 1))} · ${w.sesiones} ${w.sesiones === 1 ? "sesión" : "sesiones"}</span>
       <button class="link" data-msem="1" ${mSemana >= 0 ? "disabled" : ""}>›</button></div>`;
-    pie = `Series hechas por músculo (un músculo secundario suma media serie; pilates y spinning suman según minutos e intensidad). Rojo pleno = ${max} series o más en la semana.`;
+    pie = `Series hechas por músculo (un músculo secundario suma media serie; las otras actividades suman según minutos e intensidad). Rojo pleno = ${max} series o más en la semana.`;
     if (w.sinMapa.length) pie += ` Sin asignar: ${w.sinMapa.map(esc).join(", ")}.`;
   } else {
     const d = RUTINA[+mVista];
