@@ -86,9 +86,15 @@
            padding:calc(env(safe-area-inset-top) + 40px) 0 0; }
   .modal .ex { width:100%; }
   .modal .ctx { color:var(--mut); font-size:13px; margin-top:6px; }
+  /* Tirar hacia abajo para actualizar */
+  #ptr { position:fixed; left:0; right:0; top:env(safe-area-inset-top); height:0; overflow:hidden; z-index:20;
+         display:flex; align-items:flex-end; justify-content:center; color:var(--mut); font-size:13px; pointer-events:none; }
+  #ptr span { padding-bottom:10px; }
+  #ptr.listo { color:var(--tx); }
 </style>
 </head>
 <body>
+<div id="ptr"><span></span></div>
 <div class="ver" id="ver"></div>
 <header><h1 id="h">Entreno</h1><div class="hder"><nav id="navs"></nav><button class="link" id="fbabrir" aria-label="Mandar feedback">💬</button></div></header>
 <main id="main"></main>
@@ -150,7 +156,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v23";
+const VERSION = "entreno-v24";
 document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
@@ -823,6 +829,53 @@ document.addEventListener("click", ev => {
 });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+
+// ─── TIRAR HACIA ABAJO PARA ACTUALIZAR ──────────────────────────────
+// Con la pantalla arriba de todo, arrastrar hacia abajo y soltar: busca la versión nueva y recarga.
+// Lo cargado no se pierde: la sesión en curso ya está guardada en el teléfono.
+(() => {
+  const ptr = document.getElementById("ptr"), txt = ptr.querySelector("span");
+  const UMBRAL = 70;                    // px (ya amortiguados) para que al soltar actualice
+  let y0 = null, x0 = 0, tirando = false, alto = 0, actualizando = false;
+  const escribiendo = () => document.activeElement?.matches("input, textarea, select");
+  const mostrar = h => {
+    alto = h; ptr.style.height = h + "px";
+    ptr.classList.toggle("listo", h >= UMBRAL);
+    txt.textContent = h >= UMBRAL ? "↑ Soltá para actualizar" : "↓ Tirá para actualizar";
+  };
+  addEventListener("touchstart", e => {
+    y0 = null;
+    if (actualizando || e.touches.length > 1 || scrollY > 0 || escribiendo()) return;
+    if (document.getElementById("fb").innerHTML) return;   // con el feedback abierto, no
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; tirando = false;
+  }, { passive:true });
+  addEventListener("touchmove", e => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+    if (!tirando) {
+      if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
+      if (dy <= 0 || Math.abs(dx) > dy || scrollY > 0) { y0 = null; return; }  // scroll normal o gesto de costado
+      tirando = true;
+    }
+    e.preventDefault();                  // evita el rebote de iOS mientras se tira
+    mostrar(Math.min(110, Math.max(0, dy) * 0.5));
+  }, { passive:false });
+  const soltar = async () => {
+    if (y0 === null) return;
+    y0 = null;
+    if (!tirando) return;
+    tirando = false;
+    if (alto < UMBRAL) { mostrar(0); txt.textContent = ""; return; }
+    actualizando = true; mostrar(50); txt.textContent = "Actualizando…";
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) await Promise.race([reg.update(), new Promise(r => setTimeout(r, 3000))]);
+    } catch {}
+    location.reload();
+  };
+  addEventListener("touchend", soltar);
+  addEventListener("touchcancel", () => { y0 = null; tirando = false; mostrar(0); txt.textContent = ""; });
+})();
 render();
 </script>
 </body>
