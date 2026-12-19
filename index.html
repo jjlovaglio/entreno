@@ -150,7 +150,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v22";
+const VERSION = "entreno-v23";
 document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
@@ -304,7 +304,8 @@ function render() {
 
 function renderHist(m) {
   document.getElementById("h").textContent = "Historial";
-  let h = `<button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning, pádel)</button>`;
+  let h = `<button class="btn" id="coach">Enviar al coach</button>
+    <button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning, pádel)</button>`;
   if (!hist.length) h += `<p class="empty">Todavía no terminaste ningún entrenamiento.</p>`;
   hist.map((s, i) => [s, i]).reverse().forEach(([s, i]) => {
     h += `<div class="hist"><b>${fmtFecha(s.fecha)} · ${esc(s.dia)}</b>${s.act ? `<div>${esc(s.min)} min · intensidad ${esc(s.int)}/10</div>` : ""}${Object.entries(s.ejercicios)
@@ -577,6 +578,88 @@ function urlIssue(texto) {
   }
 }
 
+// ─── COACH ─────────────────────────────────────────────────────────
+// "Enviar al coach" (en Historial) arma un resumen en texto: sesiones de fuerza, otras actividades, dolor
+// y la rutina con los pesos de ahora. Lo copia para pegarlo en el chat con Claude. No se manda a ningún lado: solo se copia.
+let coachTodo = false;   // false = últimas 4 semanas, true = todo el historial
+const COACH_DIAS = 28;
+const diaTxt = iso => `${aInputFecha(iso)} ${new Date(iso).toLocaleDateString("es-AR", { weekday:"short" }).replace(".", "")}`;
+const unaLinea = s => String(s ?? "").replace(/\s*\n\s*/g, " / ").trim();
+const kgTxt = s => s.kg === "" || s.kg == null ? "–" : String(s.kg).replace(".", ",");
+// "20 kg 3×12" si todas las series hechas son iguales; si no, serie por serie "20×12, 20×12, 17,5×10".
+function setsTxt(e, conNota = true) {
+  const h = e.sets.filter(s => s.done);
+  let t = h.length && h.every(s => kgTxt(s) === kgTxt(h[0]) && String(s.reps) === String(h[0].reps))
+    ? `${kgTxt(h[0]) === "–" ? "" : kgTxt(h[0]) + " kg "}${h.length}×${h[0].reps}`
+    : h.every(s => kgTxt(s) === "–") ? `${h.map(s => s.reps).join(", ")} reps sin peso`
+    : h.map(s => `${kgTxt(s)}×${s.reps}`).join(", ");
+  if (h.length < e.sets.length) t += ` (${h.length}/${e.sets.length} series)`;
+  if (conNota && e.nota) t += ` — "${unaLinea(e.nota)}"`;
+  return t;
+}
+const focoDe = dia => RUTINA.find(d => d.dia === dia)?.foco;
+function sesionTxt(s, enCurso) {
+  if (s.act) return `${diaTxt(s.fecha)} · ${s.dia.toUpperCase()} ${s.min} min, intensidad ${s.int}/10`;
+  const ej = Object.entries(s.ejercicios), hechos = ej.filter(([, e]) => e.sets.some(x => x.done));
+  const sin = ej.filter(([, e]) => !e.sets.some(x => x.done)).map(([n]) => n);
+  return `${diaTxt(s.fecha)} · FUERZA ${s.dia}${focoDe(s.dia) ? ` (${focoDe(s.dia)})` : ""}${enCurso ? " · en curso, sin terminar" : ""}` +
+    hechos.map(([n, e]) => `\n  ${n}: ${setsTxt(e)}`).join("") + (sin.length && !enCurso ? `\n  Sin hacer: ${sin.join(", ")}` : "");
+}
+function rutinaTxt() {
+  return RUTINA.map(d => `${d.dia} · ${d.foco}\n` + d.ejercicios.map(e => {
+    const u = ultimaVez(e.n), sube = sugerencia(e);
+    let t = `- ${e.n} (${e.s}×${e.r}): `;
+    if (!u) return t + (e.kg ? `sin registrar, arranca con ${fmtKg(e.kg)} kg` : "sin registrar");
+    t += `última vez ${diaTxt(u.fecha)}: ${setsTxt(u, false)}`;
+    return t + (sube ? ` → la próxima sube a ${fmtKg(sube.a)} kg` : "");
+  }).join("\n")).join("\n\n");
+}
+function resumenCoach() {
+  let desde = null;
+  if (!coachTodo) { desde = new Date(); desde.setHours(0,0,0,0); desde.setDate(desde.getDate() - COACH_DIAS + 1); }
+  const dentro = iso => !desde || new Date(iso) >= desde;
+  const ses = hist.filter(s => dentro(s.fecha)), dol = dolor.filter(d => dentro(d.fecha));
+  const fuerza = ses.filter(s => !s.act), acts = ses.filter(s => s.act);
+  const items = ses.map(s => ({ f:s.fecha, t:sesionTxt(s) }));
+  if (cur && empezada(cur) && dentro(cur.fecha)) items.push({ f:cur.fecha, t:sesionTxt(cur, true) });
+  dol.forEach(d => items.push({ f:d.fecha, t:`${diaTxt(d.fecha)} · DOLOR ${d.zona || "sin zona"} ${d.int}/10${d.com ? ` — "${unaLinea(d.com)}"` : ""}` }));
+  items.sort((a, b) => a.f.localeCompare(b.f));
+  const hoy = aInputFecha(new Date().toISOString());
+  const periodo = desde ? `${aInputFecha(desde.toISOString())} al ${hoy} (últimas 4 semanas)`
+    : items.length ? `${aInputFecha(items[0].f)} al ${hoy} (todo el historial)` : "todo el historial";
+  const porTipo = Object.entries(acts.reduce((o, s) => (o[s.dia] = (o[s.dia] ?? 0) + 1, o), {})).map(([k, v]) => `${k} ${v}`).join(", ");
+  const ints = dol.map(d => +d.int).filter(n => !isNaN(n));
+  const prom = ints.length ? String(Math.round(ints.reduce((a, b) => a + b, 0) / ints.length * 10) / 10).replace(".", ",") : null;
+  return [
+    `Resumen de Entreno para el coach (${VERSION.replace("entreno-", "")})`,
+    `Período: ${periodo}`,
+    `Fuerza: ${fuerza.length} ${fuerza.length === 1 ? "sesión" : "sesiones"} · Otras actividades: ${acts.length}${porTipo ? ` (${porTipo})` : ""} · Dolor: ${dol.length} ${dol.length === 1 ? "registro" : "registros"}${prom ? ` (promedio ${prom}/10, máximo ${Math.max(...ints)}/10)` : ""}`,
+    `Notación: kg×reps por serie; "20 kg 3×12" = 3 series de 12 con 20 kg; "–" = sin peso.`,
+    ``, `DIARIO (del más viejo al más nuevo)`,
+    items.length ? items.map(i => i.t).join("\n") : "(nada registrado en este período)",
+    ``, `RUTINA ACTUAL Y PESOS`, rutinaTxt(),
+  ].join("\n");
+}
+function abrirCoach() {
+  document.getElementById("fb").innerHTML = `<div class="modal"><div class="ex open"><div class="sets">
+    <label class="flabel">Resumen para el coach</label>
+    <div class="tabs act"><button class="tab ${coachTodo ? "" : "on"}" data-coach="4s">Últimas 4 semanas</button><button class="tab ${coachTodo ? "on" : ""}" data-coach="todo">Todo</button></div>
+    <textarea class="note" rows="10" readonly id="coachtexto">${esc(resumenCoach())}</textarea>
+    <div class="ctx" id="coachestado"></div>
+    <button class="btn" id="coachcopiar">Copiar</button>
+    <button class="btn sec" id="fbcerrar">Cerrar</button>
+  </div></div></div>`;
+  copiarCoach(); // se copia solo al abrir (o al cambiar el período): pegalo directo en el chat
+}
+async function copiarCoach() {
+  const ta = document.getElementById("coachtexto"), est = document.getElementById("coachestado");
+  const ok = () => { est.textContent = "✓ Copiado. Pegalo en el chat con Claude."; };
+  try { await navigator.clipboard.writeText(ta.value); return ok(); } catch {}
+  ta.focus(); ta.setSelectionRange(0, ta.value.length);   // plan B del iPhone: seleccionar y copiar a mano
+  try { if (document.execCommand("copy")) return ok(); } catch {}
+  est.textContent = "No se pudo copiar solo: tocá el texto, Seleccionar todo y Copiar.";
+}
+
 // ─── EVENTOS ────────────────────────────────────────────────────────
 // "change" además de "input": el selector de fecha del iPhone a veces solo avisa con "change".
 const alEscribir = ev => {
@@ -622,6 +705,9 @@ document.addEventListener("click", ev => {
     window.open(urlIssue(texto), "_blank");
     localStorage.removeItem(K.fb); return cerrarFeedback();
   }
+  if (t.id === "coach") return abrirCoach();
+  if (t.dataset.coach) { coachTodo = t.dataset.coach === "todo"; return abrirCoach(); }
+  if (t.id === "coachcopiar") return copiarCoach();
   if (t.classList.contains("modal")) return;
   if (t.dataset.vista) { vista = t.dataset.vista; editando = null; scrollTo(0, 0); return render(); }
   if (t.dataset.mvista !== undefined) { mVista = t.dataset.mvista; return render(); }
