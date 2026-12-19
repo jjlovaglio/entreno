@@ -13,17 +13,34 @@
   :root { --bg:#111; --card:#1d1d1f; --line:#2c2c2e; --tx:#f5f5f7; --mut:#8e8e93; --acc:#ff3b30; --ok:#30d158; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; background:var(--bg); color:var(--tx); font:17px/1.35 -apple-system,system-ui,sans-serif;
-         padding:env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
+         padding:env(safe-area-inset-top) 0 calc(88px + env(safe-area-inset-bottom)); }
   .ver { font-size:11px; color:var(--mut); text-align:center; padding-top:4px; }
   header { padding:6px 16px 8px; display:flex; justify-content:space-between; align-items:center; }
   h1 { font-size:24px; margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .tabs { display:flex; gap:8px; padding:0 16px 12px; }
-  .tab { flex:1; padding:12px 0; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-size:16px; font-weight:600; }
+  .tab { flex:1; padding:9px 0; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--tx); font-size:15px; font-weight:600; }
   .tab.on { background:var(--acc); border-color:var(--acc); }
   .tab small { display:block; font-weight:400; font-size:11px; opacity:.8; }
   .title { padding:0 16px 8px; color:var(--mut); font-size:14px; }
-  .ex { background:var(--card); margin:0 12px 10px; border-radius:14px; overflow:hidden; }
-  .exh { padding:14px 16px; display:flex; align-items:center; gap:10px; }
+  .ex { background:var(--card); margin:0 12px 8px; border-radius:14px; overflow:hidden; border:1px solid transparent; }
+  .ex.open { border-color:var(--acc); }
+  /* Vista compacta: las series en una línea, se marcan sin abrir la tarjeta */
+  .scs { display:flex; flex-wrap:wrap; gap:6px; padding:0 12px 12px; }
+  .ex.open .scs { display:none; }
+  .sc { flex:1; min-width:84px; padding:9px 4px; border-radius:10px; border:1px solid var(--line); background:#000; color:var(--tx); font-size:14px; font-weight:600; }
+  .sc.on { background:var(--ok); border-color:var(--ok); color:#000; }
+  .prog { height:4px; background:var(--line); border-radius:2px; margin:0 16px 12px; overflow:hidden; }
+  .prog div { height:4px; background:var(--ok); }
+  .chev { color:var(--mut); font-size:20px; line-height:1; }
+  .ok { display:flex; }
+  /* Barra de pestañas abajo */
+  .tabbar { position:fixed; left:0; right:0; bottom:0; z-index:5; display:flex; background:rgba(13,13,13,.96);
+            border-top:1px solid var(--line); padding:6px 0 calc(6px + env(safe-area-inset-bottom)); }
+  .tabbar button { flex:1; background:none; border:0; color:var(--mut); font-size:11px; display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 0; }
+  .tabbar button.on { color:var(--acc); }
+  .tabbar svg, #fbabrir svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .semana { color:var(--mut); font-size:13px; margin:0 16px 8px; }
+  .exh { padding:12px 12px 10px 16px; display:flex; align-items:center; gap:10px; }
   .exh .n { flex:1; font-weight:600; }
   .exh .meta { color:var(--mut); font-size:13px; font-weight:400; display:block; margin-top:2px; }
   .badge { font-size:13px; color:var(--mut); }
@@ -85,7 +102,7 @@
   .note.big { font-size:20px; text-align:center; }
   .link { background:none; border:0; color:var(--mut); font-size:15px; padding:8px; }
   .hder { display:flex; align-items:center; }
-  #fbabrir { font-size:20px; padding:8px 4px 8px 8px; }
+  #fbabrir { padding:8px 4px 8px 8px; display:flex; }
   .modal { position:fixed; inset:0; background:rgba(0,0,0,.7); display:flex; align-items:flex-start; z-index:10;
            padding:calc(env(safe-area-inset-top) + 40px) 0 0; }
   .modal .ex { width:100%; }
@@ -100,7 +117,8 @@
 <body>
 <div id="ptr"><span></span></div>
 <div class="ver" id="ver"></div>
-<header><h1 id="h">Entreno</h1><div class="hder"><nav id="navs"></nav><button class="link" id="fbabrir" aria-label="Mandar feedback">💬</button></div></header>
+<header><h1 id="h">Entreno</h1><div class="hder"><nav id="navs"></nav><button class="link" id="fbabrir" aria-label="Mandar feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button></div></header>
+<nav class="tabbar" id="tabbar" aria-label="Secciones"></nav>
 <main id="main"></main>
 <div id="fb"></div>
 <script>
@@ -160,7 +178,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v25";
+const VERSION = "entreno-v26";
 document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
@@ -277,14 +295,21 @@ const fmtFecha = iso => new Date(iso).toLocaleDateString("es-AR", { weekday:"sho
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
 
 // ─── VISTAS ─────────────────────────────────────────────────────────
+// Pestañas de la barra de abajo: vista, nombre, dibujo del ícono.
+const PESTANAS = [
+  ["hoy", "Entrenar", '<path d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10"/>'],
+  ["hist", "Historial", '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'],
+  ["musc", "Cuerpo", '<circle cx="12" cy="5" r="2.5"/><path d="M12 8v7M7 10l5 1 5-1M9 21l3-6 3 6"/>'],
+  ["dolor", "Dolor", '<path d="M3 12h4l2-5 4 10 2-5h6"/>'],
+];
+const CHECK = '<svg viewBox="0 0 24 24" width="22" height="22" aria-label="Completo" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
 function render() {
   const m = document.getElementById("main");
-  const destinos = { hoy:["musc","hist","dolor"], hist:["hoy","musc","dolor"], musc:["hoy","hist","dolor"], dolor:["hoy","musc","hist"],
-                     edit:["hist"], act:["hist"], dolorf:["dolor"] }[vista];
-  const etiqueta = { hoy:"Entrenar", hist:"Historial", musc:"Músculos", dolor:"Dolor" };
-  const volver = ["edit", "act", "dolorf"].includes(vista);
-  document.getElementById("navs").innerHTML = destinos.map(v =>
-    `<button class="link" data-vista="${v}">${volver ? "Volver" : etiqueta[v]}</button>`).join("");
+  // Pantallas de editar: arriba solo "Volver"; abajo queda marcada la sección de la que vienen.
+  const padre = { edit:"hist", act:"hist", dolorf:"dolor" }[vista];
+  document.getElementById("navs").innerHTML = padre ? `<button class="link" data-vista="${padre}">Volver</button>` : "";
+  document.getElementById("tabbar").innerHTML = PESTANAS.map(([v, t, ico]) =>
+    `<button class="${(padre ?? vista) === v ? "on" : ""}" data-vista="${v}"><svg viewBox="0 0 24 24" aria-hidden="true">${ico}</svg>${t}</button>`).join("");
   if (vista === "dolor") return renderDolor(m);
   if (vista === "dolorf") return renderDolorForm(m);
   if (vista === "hist") return renderHist(m);
@@ -297,8 +322,11 @@ function render() {
   reconciliar(d);
   document.getElementById("h").textContent = d.dia;
   let h = `<div class="tabs">${RUTINA.map((r, i) =>
-    `<button class="tab ${i===idx?"on":""}" data-dia="${i}">${r.dia}<small>${esc(r.foco)}</small></button>`).join("")}</div>`;
+    `<button class="tab ${i===idx?"on":""}" data-dia="${i}">${r.dia}</button>`).join("")}</div>`;
   h += `<div class="title">${esc(d.foco)} · ${fmtFecha(empezada(cur) ? cur.fecha : new Date().toISOString())}</div>`;
+  const totS = d.ejercicios.reduce((a, e) => a + cur.ejercicios[e.n].sets.length, 0);
+  const hechasS = d.ejercicios.reduce((a, e) => a + cur.ejercicios[e.n].sets.filter(s => s.done).length, 0);
+  if (totS) h += `<div class="prog" role="img" aria-label="${hechasS} de ${totS} series"><div style="width:${Math.round(hechasS / totS * 100)}%"></div></div>`;
   if (!d.ejercicios.length) h += `<p class="empty">Este día todavía no tiene ejercicios cargados.</p>`;
   d.ejercicios.forEach(e => {
     const x = cur.ejercicios[e.n];
@@ -308,10 +336,11 @@ function render() {
     h += `<div class="ex ${abierto===e.n?"open":""}">
       <div class="exh" data-open="${esc(e.n)}">
         <span class="n">${esc(e.n)}<span class="meta">${v ? `<span class="vtag">${esc(v)}</span> · ` : ""}${e.s} × ${e.r}${e.kg ? ` · ${String(e.kg).replace(".", ",")} kg` : ""}${x.sube ? ` · <span class="up">↑ ${fmtKg(x.sube.a)} kg</span>` : ""}</span></span>
-        <span class="badge ${hechos===e.s?"done":""}">${hechos}/${e.s}</span>
         ${e.g ? `<button class="yt ${gifVisto===e.n?"on":""}" data-gif="${esc(e.n)}">▶ cómo</button>`
           : e.url ? `<a class="yt" href="${e.url}" target="_blank" rel="noopener">▶ cómo</a>` : ""}
+        ${hechos >= x.sets.length && x.sets.length ? `<span class="ok">${CHECK}</span>` : `<span class="chev" aria-hidden="true">›</span>`}
       </div>
+      <div class="scs">${x.sets.map((s, k) => `<button class="sc ${s.done?"on":""}" data-chk="${esc(e.n)}" data-k="${k}" aria-label="Serie ${k+1}: ${esc(s.kg || "sin peso")} kg por ${esc(s.reps)}${s.done ? ", hecha" : ""}">${esc(s.kg || "–")} kg × ${esc(s.reps)}</button>`).join("")}</div>
       <div class="sets">
         ${e.g && gifVisto===e.n ? `<div class="gif"><img src="gif/${e.g}.gif" alt="Cómo se hace: ${esc(e.n)}">
           ${e.gn ? `<div class="gn">${esc(e.gn)}</div>` : ""}
@@ -340,6 +369,9 @@ function renderHist(m) {
   document.getElementById("h").textContent = "Historial";
   let h = `<button class="btn" id="coach">Enviar al coach</button>
     <button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning, pádel)</button>`;
+  const lun = new Date(); lun.setHours(0, 0, 0, 0); lun.setDate(lun.getDate() - (lun.getDay() + 6) % 7);
+  const estaSem = hist.filter(s => new Date(s.fecha) >= lun);
+  if (hist.length) h += `<div class="semana">Esta semana · ${estaSem.filter(s => !s.act).length} de fuerza · ${estaSem.filter(s => s.act).length} ${estaSem.filter(s => s.act).length === 1 ? "otra actividad" : "otras actividades"}</div>`;
   if (!hist.length) h += `<p class="empty">Todavía no terminaste ningún entrenamiento.</p>`;
   hist.map((s, i) => [s, i]).reverse().forEach(([s, i]) => {
     h += `<div class="hist"><b>${fmtFecha(s.fecha)} · ${esc(s.dia)}</b>${s.act ? `<div>${esc(s.min)} min · intensidad ${esc(s.int)}/10</div>` : ""}${Object.entries(s.ejercicios)
@@ -521,7 +553,7 @@ function cuerpo(tot, max) {
     <text x="100" y="412" text-anchor="middle">Frente</text><text x="300" y="412" text-anchor="middle">Espalda</text></svg>`;
 }
 function renderMusc(m) {
-  document.getElementById("h").textContent = "Músculos";
+  document.getElementById("h").textContent = "Cuerpo";
   let h = `<div class="tabs"><button class="tab ${mVista==="sem"?"on":""}" data-mvista="sem">Semana</button>${RUTINA.map((r, i) =>
     `<button class="tab ${mVista==String(i)?"on":""}" data-mvista="${i}">${r.dia}</button>`).join("")}</div>`;
   let tot, max, pie;
@@ -549,7 +581,7 @@ function renderMusc(m) {
 }
 
 // ─── FEEDBACK ──────────────────────────────────────────────────────
-// El botón 💬 abre una nota encima de la pantalla actual (no la cambia). Al enviar abre en GitHub
+// El botón de globito (arriba a la derecha) abre una nota encima de la pantalla actual (no la cambia). Al enviar abre en GitHub
 // un issue nuevo ya escrito, con la etiqueta feedback, y vos lo confirmás ahí. La app no guarda claves.
 const REPO = "jjlovaglio/entreno";
 const FB_MAX = 800;   // letras de la nota
@@ -557,7 +589,7 @@ const ESTADO_MAX = 1500; // letras del estado
 const URL_MAX = 7000;     // largo máximo del enlace a GitHub (por encima de ~8000 puede fallar)
 function pantallaActual() {
   if (vista === "hoy") return `Entrenar (${cur?.dia ?? "?"})${abierto ? `, ejercicio abierto: ${abierto}` : ""}`;
-  if (vista === "musc") return `Músculos (${mVista === "sem" ? "Semana" : RUTINA[+mVista]?.dia})`;
+  if (vista === "musc") return `Cuerpo (${mVista === "sem" ? "Semana" : RUTINA[+mVista]?.dia})`;
   return { hist:"Historial", dolor:"Dolor", dolorf:"Registrar o editar dolor", edit:"Editar sesión", act:"Otra actividad" }[vista] ?? vista;
 }
 // Foto de lo que se ve en pantalla (en vez de una captura): los datos de esa vista, en JSON compacto.
