@@ -72,6 +72,10 @@
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .chip { padding:8px 12px; border-radius:16px; border:1px solid var(--line); background:#000; color:var(--tx); font-size:15px; }
   .chip.on { background:var(--acc); border-color:var(--acc); }
+  .var { margin-bottom:8px; }
+  .var .chips { margin-top:6px; }
+  .var .chip { padding:6px 10px; font-size:14px; }
+  .vtag { color:var(--acc); }
   .ints.dol { grid-template-columns:repeat(6, 1fr); }
   .hist .dcom { color:var(--tx); white-space:pre-wrap; }
   textarea.note { font:inherit; font-size:16px; }
@@ -156,7 +160,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v24";
+const VERSION = "entreno-v25";
 document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
@@ -181,6 +185,19 @@ function renombrar() {
   if (cambio) { save(K.hist, hist); if (cur) save(K.cur, cur); }
 }
 renombrar();
+// Arreglo de una sola vez: el 19/12 el Remo Hammer se hizo con agarre abierto y el curl en polea por lado.
+(function variantesDel19() {
+  const KM = "entreno.mig.variantes1219";
+  if (localStorage.getItem(KM)) return;
+  const DE = { "Remo Hammer":"Agarre abierto", "Curl de bíceps individual con polea":"Por lado" };
+  for (const ses of [...hist, cur].filter(Boolean)) {
+    const f = new Date(ses.fecha);
+    if (ses.act || ses.dia !== "Día 3" || f.getFullYear() !== 2026 || f.getMonth() !== 11 || f.getDate() !== 19) continue;
+    for (const [n, v] of Object.entries(DE)) if (ses.ejercicios?.[n] && !ses.ejercicios[n].var) ses.ejercicios[n].var = v;
+  }
+  save(K.hist, hist); if (cur) save(K.cur, cur);
+  localStorage.setItem(KM, "1");
+})();
 let dolor = load(K.dolor, []);     // [{fecha, zona, int (0-10), com}]: aparte del entrenamiento, no toca mapa ni progresión
 let vista = "hoy";                 // "hoy" | "hist" | "edit"
 let editando = null;               // {i, s}: copia de hist[i] mientras se edita
@@ -192,29 +209,37 @@ function proximoDia() {
   if (!ult) return 0;
   return (RUTINA.findIndex(d => d.dia === ult.dia) + 1) % RUTINA.length;
 }
-function ultimaVez(nombre) {
+// VARIANTE: cómo se hizo el ejercicio (agarre abierto, por lado, otra máquina...). Vacía = la normal.
+// "La vez anterior", la precarga y la subida de peso comparan solo contra la misma variante.
+const VARIANTES = ["Agarre abierto", "Agarre cerrado", "Por lado", "Otra máquina"];
+const normVar = v => String(v ?? "").trim().toLowerCase();
+// variante: undefined = cualquiera; "" = la normal; texto = esa variante.
+function ultimaVez(nombre, variante) {
   for (let i = hist.length-1; i >= 0; i--) {
     const e = hist[i].ejercicios[nombre];
-    if (e && e.sets.some(s => s.done)) return { fecha:hist[i].fecha, ...e };
+    if (e && e.sets.some(s => s.done) && (variante === undefined || normVar(e.var) === normVar(variante)))
+      return { fecha:hist[i].fecha, ...e };
   }
   return null;
 }
+// La variante que usaste la última vez en ese ejercicio: es la que se propone la próxima.
+const varActual = nombre => (ultimaVez(nombre)?.var ?? "").trim();
 const num = v => parseFloat(String(v).replace(",", "."));
 const fmtKg = n => String(Math.round(n * 100) / 100).replace(".", ",");
 // Devuelve {de, a} si toca subir el peso, o null.
-function sugerencia(e) {
-  const hechas = (ultimaVez(e.n)?.sets ?? []).filter(s => s.done);
+function sugerencia(e, variante = "") {
+  const hechas = (ultimaVez(e.n, variante)?.sets ?? []).filter(s => s.done);
   if (hechas.length < e.s) return null;
   if (!hechas.every(s => +s.reps >= e.r)) return null;
   const kgs = hechas.map(s => num(s.kg));
   if (kgs.some(isNaN) || kgs.some(k => k !== kgs[0]) || kgs[0] <= 0) return null; // sin peso o pesos distintos
   return { de:kgs[0], a:kgs[0] + (e.sube ?? SUBA) };
 }
-function nuevoEjercicio(e) {
-  // Precarga con lo hecho la vez anterior; las series sin dato heredan la última con peso.
-  const hechas = (ultimaVez(e.n)?.sets ?? []).filter(s => s.done && s.kg !== "");
-  const sube = sugerencia(e);
-  return { nota:"", sube, sets: Array.from({length:e.s}, (_, k) => {
+function nuevoEjercicio(e, variante = varActual(e.n)) {
+  // Precarga con lo hecho la vez anterior (con la misma variante); las series sin dato heredan la última con peso.
+  const hechas = (ultimaVez(e.n, variante)?.sets ?? []).filter(s => s.done && s.kg !== "");
+  const sube = sugerencia(e, variante);
+  return { nota:"", var:variante, sube, sets: Array.from({length:e.s}, (_, k) => {
     if (sube) return { kg:fmtKg(sube.a), reps:e.r, done:false };
     const p = hechas[k] ?? hechas.at(-1);
     return { kg: p?.kg ?? e.kg ?? "", reps: p?.reps ?? e.r, done:false }; // e.kg = peso inicial de SportClub
@@ -235,7 +260,7 @@ function reconciliar(d) {
     const x = cur.ejercicios[e.n];
     if (!x) { cur.ejercicios[e.n] = nuevoEjercicio(e); cambio = true; return; }
     if (x.sube !== undefined || x.sets.some(s => s.done)) return;
-    x.sube = sugerencia(e); cambio = true;
+    x.sube = sugerencia(e, x.var ?? ""); cambio = true;
     if (x.sube && x.sets.every(s => num(s.kg) === x.sube.de))
       x.sets.forEach(s => { s.kg = fmtKg(x.sube.a); s.reps = e.r; });
     else x.sube = null;
@@ -278,10 +303,11 @@ function render() {
   d.ejercicios.forEach(e => {
     const x = cur.ejercicios[e.n];
     const hechos = x.sets.filter(s => s.done).length;
-    const prev = ultimaVez(e.n);
+    const v = (x.var ?? "").trim();
+    const prev = ultimaVez(e.n, v);
     h += `<div class="ex ${abierto===e.n?"open":""}">
       <div class="exh" data-open="${esc(e.n)}">
-        <span class="n">${esc(e.n)}<span class="meta">${e.s} × ${e.r}${e.kg ? ` · ${String(e.kg).replace(".", ",")} kg` : ""}${x.sube ? ` · <span class="up">↑ ${fmtKg(x.sube.a)} kg</span>` : ""}</span></span>
+        <span class="n">${esc(e.n)}<span class="meta">${v ? `<span class="vtag">${esc(v)}</span> · ` : ""}${e.s} × ${e.r}${e.kg ? ` · ${String(e.kg).replace(".", ",")} kg` : ""}${x.sube ? ` · <span class="up">↑ ${fmtKg(x.sube.a)} kg</span>` : ""}</span></span>
         <span class="badge ${hechos===e.s?"done":""}">${hechos}/${e.s}</span>
         ${e.g ? `<button class="yt ${gifVisto===e.n?"on":""}" data-gif="${esc(e.n)}">▶ cómo</button>`
           : e.url ? `<a class="yt" href="${e.url}" target="_blank" rel="noopener">▶ cómo</a>` : ""}
@@ -290,6 +316,8 @@ function render() {
         ${e.g && gifVisto===e.n ? `<div class="gif"><img src="gif/${e.g}.gif" alt="Cómo se hace: ${esc(e.n)}">
           ${e.gn ? `<div class="gn">${esc(e.gn)}</div>` : ""}
           <div class="cred">Dibujo: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, animado · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a></div></div>` : ""}
+        <div class="var"><input class="note" placeholder="Variante (vacío = la normal)" value="${esc(v)}" data-var="${esc(e.n)}">
+          <div class="chips">${["", ...VARIANTES].map(o => `<button class="chip ${normVar(o)===normVar(v)?"on":""}" data-varset="${esc(o)}" data-vex="${esc(e.n)}">${o ? esc(o) : "Normal"}</button>`).join("")}</div></div>
         ${x.sube ? `<div class="sug">La vez pasada completaste ${e.s} × ${e.r} con ${fmtKg(x.sube.de)} kg, así que hoy subís a ${fmtKg(x.sube.a)} kg.
           <button class="link" data-mantener="${esc(e.n)}">Mantener ${fmtKg(x.sube.de)} kg</button></div>` : ""}
         ${x.sets.map((s, k) => `<div class="row">
@@ -298,7 +326,7 @@ function render() {
           <div><input inputmode="numeric" value="${esc(s.reps)}" data-e="${esc(e.n)}" data-k="${k}" data-f="reps"><label>reps</label></div>
           <button class="chk ${s.done?"on":""}" data-chk="${esc(e.n)}" data-k="${k}">✓</button>
         </div>`).join("")}
-        <div class="prev">${prev ? `Última vez (${fmtFecha(prev.fecha)}): ${prev.sets.filter(s=>s.done).map(s=>`${s.kg||"–"} kg × ${s.reps}`).join(" · ")}${prev.nota?` — “${esc(prev.nota)}”`:""}` : "Primera vez que lo registrás."}</div>
+        <div class="prev">${prev ? `Última vez${v ? ` con ${esc(v.toLowerCase())}` : ""} (${fmtFecha(prev.fecha)}): ${prev.sets.filter(s=>s.done).map(s=>`${s.kg||"–"} kg × ${s.reps}`).join(" · ")}${prev.nota?` — “${esc(prev.nota)}”`:""}` : v ? `Primera vez con ${esc(v.toLowerCase())}.` : "Primera vez que lo registrás."}</div>
         <input class="note" placeholder="Nota (ej: subir peso la próxima)" value="${esc(x.nota)}" data-nota="${esc(e.n)}">
       </div>
     </div>`;
@@ -316,7 +344,7 @@ function renderHist(m) {
   hist.map((s, i) => [s, i]).reverse().forEach(([s, i]) => {
     h += `<div class="hist"><b>${fmtFecha(s.fecha)} · ${esc(s.dia)}</b>${s.act ? `<div>${esc(s.min)} min · intensidad ${esc(s.int)}/10</div>` : ""}${Object.entries(s.ejercicios)
       .filter(([, e]) => e.sets.some(x => x.done))
-      .map(([n, e]) => `<div>${esc(n)}: ${e.sets.filter(x=>x.done).map(x=>`${x.kg||"–"}×${x.reps}`).join(", ")}</div>`).join("")}
+      .map(([n, e]) => `<div>${esc(n)}${e.var ? ` <span class="vtag">(${esc(e.var)})</span>` : ""}: ${e.sets.filter(x=>x.done).map(x=>`${x.kg||"–"}×${x.reps}`).join(", ")}</div>`).join("")}
       <div class="hacts"><button class="link" data-editar="${i}">Editar</button><button class="link" data-borrar="${i}">Borrar</button></div></div>`;
   });
   h += `<button class="btn sec" id="exp">Exportar respaldo</button>
@@ -392,6 +420,7 @@ function renderEdit(m) {
         <div><input inputmode="numeric" value="${esc(st.reps)}" data-ee="${esc(n)}" data-k="${k}" data-ef="reps"><label>reps</label></div>
         <button class="chk ${st.done?"on":""}" data-echk="${esc(n)}" data-k="${k}">✓</button>
       </div>`).join("")}
+      <input class="note" placeholder="Variante (vacío = la normal)" value="${esc(x.var ?? "")}" data-evar="${esc(n)}">
       <input class="note" placeholder="Nota" value="${esc(x.nota ?? "")}" data-enota="${esc(n)}">
     </div></div>`;
   });
@@ -537,7 +566,7 @@ function estadoActual() {
   if (vista === "hoy" && cur) {
     const ab = abierto && cur.ejercicios[abierto];
     return { dia:cur.dia, empezada:empezada(cur), fecha:cur.fecha,
-      abierto: ab ? { n:abierto, sets:sets(ab), sube:ab.sube, nota:ab.nota || undefined, ultimaVez:ultimaVez(abierto)?.sets?.filter(s => s.done).map(s => `${s.kg}×${s.reps}`).join(" ") } : undefined,
+      abierto: ab ? { n:abierto, var:ab.var || undefined, sets:sets(ab), sube:ab.sube, nota:ab.nota || undefined, ultimaVez:ultimaVez(abierto, ab.var ?? "")?.sets?.filter(s => s.done).map(s => `${s.kg}×${s.reps}`).join(" ") } : undefined,
       ejercicios: Object.fromEntries(Object.entries(cur.ejercicios).map(([n, x]) => [n, sets(x)])) };
   }
   if (vista === "musc") {
@@ -609,12 +638,12 @@ function sesionTxt(s, enCurso) {
   const ej = Object.entries(s.ejercicios), hechos = ej.filter(([, e]) => e.sets.some(x => x.done));
   const sin = ej.filter(([, e]) => !e.sets.some(x => x.done)).map(([n]) => n);
   return `${diaTxt(s.fecha)} · FUERZA ${s.dia}${focoDe(s.dia) ? ` (${focoDe(s.dia)})` : ""}${enCurso ? " · en curso, sin terminar" : ""}` +
-    hechos.map(([n, e]) => `\n  ${n}: ${setsTxt(e)}`).join("") + (sin.length && !enCurso ? `\n  Sin hacer: ${sin.join(", ")}` : "");
+    hechos.map(([n, e]) => `\n  ${n}${e.var ? ` [${unaLinea(e.var)}]` : ""}: ${setsTxt(e)}`).join("") + (sin.length && !enCurso ? `\n  Sin hacer: ${sin.join(", ")}` : "");
 }
 function rutinaTxt() {
   return RUTINA.map(d => `${d.dia} · ${d.foco}\n` + d.ejercicios.map(e => {
-    const u = ultimaVez(e.n), sube = sugerencia(e);
-    let t = `- ${e.n} (${e.s}×${e.r}): `;
+    const v = varActual(e.n), u = ultimaVez(e.n, v), sube = sugerencia(e, v);
+    let t = `- ${e.n}${v ? ` [${v}]` : ""} (${e.s}×${e.r}): `;
     if (!u) return t + (e.kg ? `sin registrar, arranca con ${fmtKg(e.kg)} kg` : "sin registrar");
     t += `última vez ${diaTxt(u.fecha)}: ${setsTxt(u, false)}`;
     return t + (sube ? ` → la próxima sube a ${fmtKg(sube.a)} kg` : "");
@@ -640,7 +669,7 @@ function resumenCoach() {
     `Resumen de Entreno para el coach (${VERSION.replace("entreno-", "")})`,
     `Período: ${periodo}`,
     `Fuerza: ${fuerza.length} ${fuerza.length === 1 ? "sesión" : "sesiones"} · Otras actividades: ${acts.length}${porTipo ? ` (${porTipo})` : ""} · Dolor: ${dol.length} ${dol.length === 1 ? "registro" : "registros"}${prom ? ` (promedio ${prom}/10, máximo ${Math.max(...ints)}/10)` : ""}`,
-    `Notación: kg×reps por serie; "20 kg 3×12" = 3 series de 12 con 20 kg; "–" = sin peso.`,
+    `Notación: kg×reps por serie; "20 kg 3×12" = 3 series de 12 con 20 kg; "–" = sin peso; [entre corchetes] = variante (agarre, por lado, máquina); sin corchetes = la normal. Los pesos se comparan solo dentro de la misma variante.`,
     ``, `DIARIO (del más viejo al más nuevo)`,
     items.length ? items.map(i => i.t).join("\n") : "(nada registrado en este período)",
     ``, `RUTINA ACTUAL Y PESOS`, rutinaTxt(),
@@ -666,6 +695,16 @@ async function copiarCoach() {
   est.textContent = "No se pudo copiar solo: tocá el texto, Seleccionar todo y Copiar.";
 }
 
+// Cambia la variante de un ejercicio de la sesión en curso. Si todavía no marcaste series,
+// vuelve a precargar pesos y subida con lo que hiciste la última vez con esa variante.
+function cambiarVariante(n, v) {
+  const e = RUTINA.flatMap(d => d.ejercicios).find(e => e.n === n), x = cur.ejercicios[n];
+  v = v.trim();
+  if (e && !x.sets.some(s => s.done)) cur.ejercicios[n] = { ...nuevoEjercicio(e, v), nota:x.nota };
+  else x.var = v;
+  save(K.cur, cur); render();
+}
+
 // ─── EVENTOS ────────────────────────────────────────────────────────
 // "change" además de "input": el selector de fecha del iPhone a veces solo avisa con "change".
 const alEscribir = ev => {
@@ -688,6 +727,7 @@ const alEscribir = ev => {
     if (t.dataset.amin) s.min = t.value;
     if (t.dataset.ef) s.ejercicios[t.dataset.ee].sets[t.dataset.k][t.dataset.ef] = t.value;
     if (t.dataset.enota) s.ejercicios[t.dataset.enota].nota = t.value;
+    if (t.dataset.evar) s.ejercicios[t.dataset.evar].var = t.value.trim();
     if (t.dataset.efecha && t.value) {
       const [y, mo, d] = t.value.split("-").map(Number);
       const viejo = new Date(s.fecha);
@@ -696,6 +736,10 @@ const alEscribir = ev => {
     return;
   }
   if (t.dataset.nota) cur.ejercicios[t.dataset.nota].nota = t.value;
+  if (t.dataset.var) {
+    if (ev.type === "change") return cambiarVariante(t.dataset.var, t.value);   // al terminar de escribir
+    cur.ejercicios[t.dataset.var].var = t.value;
+  }
   save(K.cur, cur);
 };
 document.addEventListener("input", alEscribir);
@@ -787,6 +831,7 @@ document.addEventListener("click", ev => {
   }
   if (t.dataset.gif !== undefined) { gifVisto = gifVisto === t.dataset.gif ? null : t.dataset.gif; if (gifVisto) abierto = gifVisto; return render(); }
   if (t.dataset.open !== undefined) { abierto = abierto === t.dataset.open ? null : t.dataset.open; return render(); }
+  if (t.dataset.varset !== undefined) return cambiarVariante(t.dataset.vex, t.dataset.varset);
   if (t.dataset.mantener !== undefined) {
     const x = cur.ejercicios[t.dataset.mantener];
     x.sets.forEach(s => { if (!s.done) s.kg = fmtKg(x.sube.de); });
