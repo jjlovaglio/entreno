@@ -29,6 +29,13 @@
   .badge { font-size:13px; color:var(--mut); }
   .badge.done { color:var(--ok); font-weight:700; }
   .yt { color:var(--mut); text-decoration:none; font-size:13px; border:1px solid var(--line); border-radius:8px; padding:4px 8px; }
+  .yt.on { color:var(--tx); border-color:var(--mut); }
+  button.yt { background:none; font:inherit; font-size:13px; }
+  .gif { margin-top:8px; background:#fff; border-radius:10px; padding:8px; text-align:center; }
+  .gif img { max-width:100%; max-height:220px; display:block; margin:0 auto; }
+  .gif .gn { color:#333; font-size:13px; margin-top:6px; }
+  .gif .cred { color:#777; font-size:11px; margin-top:4px; }
+  .gif .cred a { color:#777; }
   .sets { border-top:1px solid var(--line); padding:6px 12px 12px; display:none; }
   .ex.open .sets { display:block; }
   .row { display:grid; grid-template-columns:28px 1fr 1fr 52px; gap:8px; align-items:center; margin-top:8px; }
@@ -93,31 +100,33 @@
 // así que renombrar un ejercicio corta su "la vez anterior".
 const RUTINA = [
   { dia:"Día 1", foco:"Pecho y tríceps", ejercicios:[
-    { n:"Flexiones con liberación de manos", s:3, r:12, m:{pecho:1, triceps:.5, hombros:.5, abdominales:.5} },
-    { n:"Press de pecho en banco plano", s:3, r:12, m:{pecho:1, triceps:.5, hombros:.5} },
-    { n:"Press banca con mancuernas", s:3, r:12, m:{pecho:1, triceps:.5, hombros:.5} },
-    { n:"Apertura en máquina", s:3, r:12, m:{pecho:1} },
-    { n:"Extensión de codo en polea", s:3, r:12, m:{triceps:1} },
-    { n:"Extensión de tríceps sobre la cabeza con soga", s:3, r:12, m:{triceps:1} },
+    { n:"Flexiones con liberación de manos", s:3, r:12, m:{pecho:1, triceps:.5, hombros:.5, abdominales:.5}, g:"flexiones", gn:"Flexión común; en la tuya, abajo soltás las manos del piso un instante" },
+    { n:"Press de pecho en banco plano", s:3, r:12, m:{pecho:1, triceps:.5, hombros:.5}, g:"press-banca-barra" },
+    { n:"Press banca con mancuernas", s:3, r:12, m:{pecho:1, triceps:.5, hombros:.5}, g:"press-banca-mancuernas" },
+    { n:"Apertura en máquina", s:3, r:12, m:{pecho:1}, g:"apertura-maquina" },
+    { n:"Extensión de codo en polea", s:3, r:12, m:{triceps:1}, g:"extension-polea" },
+    { n:"Extensión de tríceps sobre la cabeza con soga", s:3, r:12, m:{triceps:1}, g:"extension-sobre-cabeza" },
   ]},
   { dia:"Día 2", foco:"Tren inferior y hombros", ejercicios:[
-    { n:"Prensa 45° fija", s:3, r:12, kg:40, m:{cuadriceps:1, gluteos:.5} },
-    { n:"Sentadilla goblet", s:3, r:12, kg:7.5, m:{cuadriceps:1, gluteos:.5, abdominales:.5} },
-    { n:"Estocadas con mancuerna", s:3, r:12, kg:7.5, m:{cuadriceps:1, gluteos:1, femorales:.5} },
-    { n:"Camilla de femorales", s:3, r:12, kg:30, m:{femorales:1} },
-    { n:"Press hombro", s:3, r:12, kg:7.5, m:{hombros:1, triceps:.5} },
-    { n:"Vuelos laterales", s:3, r:12, kg:7.5, m:{hombros:1} },
+    { n:"Prensa 45° fija", s:3, r:12, kg:40, m:{cuadriceps:1, gluteos:.5}, g:"prensa" },
+    { n:"Sentadilla goblet", s:3, r:12, kg:7.5, m:{cuadriceps:1, gluteos:.5, abdominales:.5}, g:"sentadilla-mancuernas", gn:"El dibujo usa dos mancuernas a los costados; en la goblet sostenés una contra el pecho" },
+    { n:"Estocadas con mancuerna", s:3, r:12, kg:7.5, m:{cuadriceps:1, gluteos:1, femorales:.5}, g:"estocadas" },
+    { n:"Camilla de femorales", s:3, r:12, kg:30, m:{femorales:1}, g:"camilla-femorales" },
+    { n:"Press hombro", s:3, r:12, kg:7.5, m:{hombros:1, triceps:.5}, g:"press-hombro" },
+    { n:"Vuelos laterales", s:3, r:12, kg:7.5, m:{hombros:1}, g:"vuelos-laterales" },
   ]},
   { dia:"Día 3", foco:"Espalda y bíceps", ejercicios:[
-    { n:"Jalón al pecho en polea", s:3, r:12, m:{espalda:1, biceps:.5} },
-    { n:"Remo Hammer", s:3, r:12, m:{espalda:1, trapecio:.5, biceps:.5} },
-    { n:"Remo sentado en polea baja", s:3, r:12, m:{espalda:1, trapecio:.5, biceps:.5} }, // reemplaza al remo gorila (issue #4)
-    { n:"Curl alterno en banca inclinada", s:3, r:12, m:{biceps:1} },
-    { n:"Curl martillo con mancuerna", s:3, r:12, m:{biceps:1, antebrazos:.5} },
-    { n:"Curl de bíceps en polea", s:3, r:12, m:{biceps:1} },
-    { n:"Curl de bíceps en banco Scott", s:3, r:12, m:{biceps:1} },
+    { n:"Jalón al pecho en polea", s:3, r:12, m:{espalda:1, biceps:.5}, g:"jalon" },
+    { n:"Remo Hammer", s:3, r:12, m:{espalda:1, trapecio:.5, biceps:.5}, url:"https://www.strengthlog.com/seated-machine-row" },
+    { n:"Remo sentado en polea baja", s:3, r:12, m:{espalda:1, trapecio:.5, biceps:.5}, g:"remo-polea-baja" }, // reemplaza al remo gorila (issue #4)
+    { n:"Curl alterno en banca inclinada", s:3, r:12, m:{biceps:1}, g:"curl-inclinado" },
+    { n:"Curl martillo con mancuerna", s:3, r:12, m:{biceps:1, antebrazos:.5}, g:"curl-martillo" },
+    { n:"Curl de bíceps en polea", s:3, r:12, m:{biceps:1}, g:"curl-polea" },
+    { n:"Curl de bíceps en banco Scott", s:3, r:12, m:{biceps:1}, g:"curl-scott" },
   ]},
 ];
+// Explicación: `g` = GIF en gif/<g>.gif (dibujos de Everkinetic, CC BY-SA 4.0; ver gif/LICENCIA.md), `gn` = aclaración si el dibujo
+// no es idéntico. Sin GIF libre: `url` abre una página con la explicación (sin pasar por YouTube).
 // Músculos que trabaja cada ejercicio (en `m`): 1 = principal, .5 = secundario. Sirve para el mapa del cuerpo.
 // Ejercicios que salieron de la rutina pero siguen en el historial:
 const MUSCULOS_VIEJOS = {
@@ -141,7 +150,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v20";
+const VERSION = "entreno-v21";
 document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
@@ -157,6 +166,7 @@ let dolor = load(K.dolor, []);     // [{fecha, zona, int (0-10), com}]: aparte d
 let vista = "hoy";                 // "hoy" | "hist" | "edit"
 let editando = null;               // {i, s}: copia de hist[i] mientras se edita
 let abierto = null;
+let gifVisto = null; // ejercicio con el GIF de explicación a la vista
 
 function proximoDia() {
   const ult = hist.findLast(s => RUTINA.some(d => d.dia === s.dia)); // ignora pilates, spinning, etc.
@@ -250,14 +260,17 @@ function render() {
     const x = cur.ejercicios[e.n];
     const hechos = x.sets.filter(s => s.done).length;
     const prev = ultimaVez(e.n);
-    const yt = "https://www.youtube.com/results?search_query=" + encodeURIComponent(e.n + " técnica");
     h += `<div class="ex ${abierto===e.n?"open":""}">
       <div class="exh" data-open="${esc(e.n)}">
         <span class="n">${esc(e.n)}<span class="meta">${e.s} × ${e.r}${e.kg ? ` · ${String(e.kg).replace(".", ",")} kg` : ""}${x.sube ? ` · <span class="up">↑ ${fmtKg(x.sube.a)} kg</span>` : ""}</span></span>
         <span class="badge ${hechos===e.s?"done":""}">${hechos}/${e.s}</span>
-        <a class="yt" href="${yt}" target="_blank" rel="noopener">▶ video</a>
+        ${e.g ? `<button class="yt ${gifVisto===e.n?"on":""}" data-gif="${esc(e.n)}">▶ cómo</button>`
+          : e.url ? `<a class="yt" href="${e.url}" target="_blank" rel="noopener">▶ cómo</a>` : ""}
       </div>
       <div class="sets">
+        ${e.g && gifVisto===e.n ? `<div class="gif"><img src="gif/${e.g}.gif" alt="Cómo se hace: ${esc(e.n)}">
+          ${e.gn ? `<div class="gn">${esc(e.gn)}</div>` : ""}
+          <div class="cred">Dibujo: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, animado · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a></div></div>` : ""}
         ${x.sube ? `<div class="sug">La vez pasada completaste ${e.s} × ${e.r} con ${fmtKg(x.sube.de)} kg, así que hoy subís a ${fmtKg(x.sube.a)} kg.
           <button class="link" data-mantener="${esc(e.n)}">Mantener ${fmtKg(x.sube.de)} kg</button></div>` : ""}
         ${x.sets.map((s, k) => `<div class="row">
@@ -667,6 +680,7 @@ document.addEventListener("click", ev => {
     if (empezada(cur) && !confirm("Ya marcaste series en este día. Cambiar de día las descarta. Seguir?")) return;
     nuevaSesion(i); abierto = null; return render();
   }
+  if (t.dataset.gif !== undefined) { gifVisto = gifVisto === t.dataset.gif ? null : t.dataset.gif; if (gifVisto) abierto = gifVisto; return render(); }
   if (t.dataset.open !== undefined) { abierto = abierto === t.dataset.open ? null : t.dataset.open; return render(); }
   if (t.dataset.mantener !== undefined) {
     const x = cur.ejercicios[t.dataset.mantener];
