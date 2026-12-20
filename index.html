@@ -51,6 +51,7 @@
   .gif { margin-top:8px; background:#fff; border-radius:10px; padding:8px; text-align:center; }
   .gif img { max-width:100%; max-height:220px; display:block; margin:0 auto; }
   .gif .gn { color:#333; font-size:13px; margin-top:6px; }
+  .como { color:var(--tx); font-size:14px; line-height:1.4; padding:4px 2px 10px; }
   .gif .cred { color:#777; font-size:11px; margin-top:4px; }
   .gif .cred a { color:#777; }
   .sets { border-top:1px solid var(--line); padding:6px 12px 12px; display:none; }
@@ -152,7 +153,40 @@ const RUTINA = [
     { n:"Curl de bíceps individual con polea", s:3, r:12, m:{biceps:1}, g:"curl-polea" },
     { n:"Curl de bíceps en banco Scott", s:3, r:12, m:{biceps:1}, g:"curl-scott" },
   ]},
+  // Rutina aparte para la anteversión pélvica, 3 veces por semana (de casa, sin peso). No entra en la rotación Día 1-2-3.
+  { dia:"Postura", foco:"Anteversión pélvica", aparte:true, ejercicios:[
+    { n:"Estiramiento de flexor de cadera de rodillas", s:2, t:30, lado:true, pc:true, m:{},
+      tx:"Rodilla de atrás apoyada (con algo blando), pie de adelante plano. Apretá el glúteo de la pierna de atrás, meté la pelvis y llevá la cadera apenas adelante hasta sentir el estiramiento adelante de la cadera. Sin arquear la zona lumbar." },
+    { n:"Puente de glúteo", s:3, r:12, pc:true, m:{gluteos:1, femorales:.5, abdominales:.5},
+      tx:"Boca arriba, rodillas dobladas y pies apoyados al ancho de cadera. Empujá con los talones y subí la cadera apretando los glúteos hasta quedar en línea hombros-cadera-rodillas. Arriba sostené 1 s, sin arquear la zona lumbar." },
+    { n:"Dead bug", s:3, r:10, lado:true, pc:true, m:{abdominales:1},
+      tx:"Boca arriba, brazos al techo y rodillas a 90°. Pegá la zona lumbar al piso y bajá lento un brazo y la pierna contraria hasta casi tocar el piso, sin que la espalda se despegue. Volvé y cambiá de lado." },
+    { n:"Retroversión pélvica acostado", s:2, r:15, pc:true, m:{abdominales:1, gluteos:.5},
+      tx:"Boca arriba con rodillas dobladas. Apretá abdominales y glúteos y aplaná la zona lumbar contra el piso inclinando la pelvis hacia atrás. Sostené 2 s y soltá." },
+    { n:"Plancha con retroversión", s:3, t:30, pc:true, m:{abdominales:1, hombros:.5},
+      tx:"Plancha sobre antebrazos. Antes de empezar, meté la pelvis (como en la retroversión) y apretá glúteos y abdominales. Cuerpo recto, sin que se hunda la cadera. Si se te arquea la espalda, cortá la serie." },
+  ]},
 ];
+// Rutinas aparte (`aparte:true`, como Postura): se eligen a mano y no cuentan para "qué día toca".
+// En sus ejercicios `t` = segundos por serie (se registran en segundos, no kg × reps), `lado` = por lado,
+// `pc` = peso corporal (sin kg ni subida de peso), `tx` = cómo se hace, en texto (no hay GIF libre para estos).
+const ejDe = n => RUTINA.flatMap(d => d.ejercicios).find(e => e.n === n);
+const esAparte = dia => !!RUTINA.find(d => d.dia === dia)?.aparte;
+const unidad = e => `${e.t ? `${e.t} s` : e.r}${e.lado ? " por lado" : ""}`;
+// Una serie en texto: "20 kg × 12", "12 reps" o "30 s".
+function serieTxt(n, s) {
+  const e = ejDe(n);
+  if (e?.t) return `${s.reps || "–"} s`;
+  if (e?.pc) return `${s.reps || "–"} reps`;
+  return `${s.kg || "–"} kg × ${s.reps}`;
+}
+// Versión corta para el historial: "20×12", "12" o "30 s".
+function serieCorta(n, s) {
+  const e = ejDe(n);
+  if (e?.t) return `${s.reps || "–"} s`;
+  if (e?.pc) return `${s.reps || "–"}`;
+  return `${s.kg || "–"}×${s.reps}`;
+}
 // Explicación: `g` = GIF en gif/<g>.gif (dibujos de Everkinetic, CC BY-SA 4.0; ver gif/LICENCIA.md), `gn` = aclaración si el dibujo
 // no es idéntico. Sin GIF libre: `url` abre una página con la explicación (sin pasar por YouTube).
 // Músculos que trabaja cada ejercicio (en `m`): 1 = principal, .5 = secundario. Sirve para el mapa del cuerpo.
@@ -178,7 +212,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v26";
+const VERSION = "entreno-v27";
 document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
@@ -223,9 +257,10 @@ let abierto = null;
 let gifVisto = null; // ejercicio con el GIF de explicación a la vista
 
 function proximoDia() {
-  const ult = hist.findLast(s => RUTINA.some(d => d.dia === s.dia)); // ignora pilates, spinning, etc.
+  const fuerza = RUTINA.filter(d => !d.aparte);   // la rotación es Día 1-2-3; Postura se elige a mano
+  const ult = hist.findLast(s => fuerza.some(d => d.dia === s.dia)); // ignora pilates, spinning, postura, etc.
   if (!ult) return 0;
-  return (RUTINA.findIndex(d => d.dia === ult.dia) + 1) % RUTINA.length;
+  return RUTINA.indexOf(fuerza[(fuerza.findIndex(d => d.dia === ult.dia) + 1) % fuerza.length]);
 }
 // VARIANTE: cómo se hizo el ejercicio (agarre abierto, por lado, otra máquina...). Vacía = la normal.
 // "La vez anterior", la precarga y la subida de peso comparan solo contra la misma variante.
@@ -255,12 +290,12 @@ function sugerencia(e, variante = "") {
 }
 function nuevoEjercicio(e, variante = varActual(e.n)) {
   // Precarga con lo hecho la vez anterior (con la misma variante); las series sin dato heredan la última con peso.
-  const hechas = (ultimaVez(e.n, variante)?.sets ?? []).filter(s => s.done && s.kg !== "");
+  const hechas = (ultimaVez(e.n, variante)?.sets ?? []).filter(s => s.done && (e.pc || s.kg !== ""));  // sin peso: alcanza con las reps o segundos
   const sube = sugerencia(e, variante);
   return { nota:"", var:variante, sube, sets: Array.from({length:e.s}, (_, k) => {
     if (sube) return { kg:fmtKg(sube.a), reps:e.r, done:false };
     const p = hechas[k] ?? hechas.at(-1);
-    return { kg: p?.kg ?? e.kg ?? "", reps: p?.reps ?? e.r, done:false }; // e.kg = peso inicial de SportClub
+    return { kg: p?.kg ?? e.kg ?? "", reps: p?.reps ?? e.t ?? e.r, done:false }; // e.kg = peso inicial de SportClub; e.t = segundos
   }) };
 }
 function nuevaSesion(idx) {
@@ -335,32 +370,33 @@ function render() {
     const prev = ultimaVez(e.n, v);
     h += `<div class="ex ${abierto===e.n?"open":""}">
       <div class="exh" data-open="${esc(e.n)}">
-        <span class="n">${esc(e.n)}<span class="meta">${v ? `<span class="vtag">${esc(v)}</span> · ` : ""}${e.s} × ${e.r}${e.kg ? ` · ${String(e.kg).replace(".", ",")} kg` : ""}${x.sube ? ` · <span class="up">↑ ${fmtKg(x.sube.a)} kg</span>` : ""}</span></span>
-        ${e.g ? `<button class="yt ${gifVisto===e.n?"on":""}" data-gif="${esc(e.n)}">▶ cómo</button>`
+        <span class="n">${esc(e.n)}<span class="meta">${v ? `<span class="vtag">${esc(v)}</span> · ` : ""}${e.s} × ${unidad(e)}${e.kg ? ` · ${String(e.kg).replace(".", ",")} kg` : ""}${x.sube ? ` · <span class="up">↑ ${fmtKg(x.sube.a)} kg</span>` : ""}</span></span>
+        ${e.g || e.tx ? `<button class="yt ${gifVisto===e.n?"on":""}" data-gif="${esc(e.n)}">▶ cómo</button>`
           : e.url ? `<a class="yt" href="${e.url}" target="_blank" rel="noopener">▶ cómo</a>` : ""}
         ${hechos >= x.sets.length && x.sets.length ? `<span class="ok">${CHECK}</span>` : `<span class="chev" aria-hidden="true">›</span>`}
       </div>
-      <div class="scs">${x.sets.map((s, k) => `<button class="sc ${s.done?"on":""}" data-chk="${esc(e.n)}" data-k="${k}" aria-label="Serie ${k+1}: ${esc(s.kg || "sin peso")} kg por ${esc(s.reps)}${s.done ? ", hecha" : ""}">${esc(s.kg || "–")} kg × ${esc(s.reps)}</button>`).join("")}</div>
+      <div class="scs">${x.sets.map((s, k) => `<button class="sc ${s.done?"on":""}" data-chk="${esc(e.n)}" data-k="${k}" aria-label="Serie ${k+1}: ${esc(serieTxt(e.n, s))}${s.done ? ", hecha" : ""}">${esc(serieTxt(e.n, s))}</button>`).join("")}</div>
       <div class="sets">
         ${e.g && gifVisto===e.n ? `<div class="gif"><img src="gif/${e.g}.gif" alt="Cómo se hace: ${esc(e.n)}">
           ${e.gn ? `<div class="gn">${esc(e.gn)}</div>` : ""}
           <div class="cred">Dibujo: <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, animado · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a></div></div>` : ""}
-        <div class="var"><input class="note" placeholder="Variante (vacío = la normal)" value="${esc(v)}" data-var="${esc(e.n)}">
-          <div class="chips">${["", ...VARIANTES].map(o => `<button class="chip ${normVar(o)===normVar(v)?"on":""}" data-varset="${esc(o)}" data-vex="${esc(e.n)}">${o ? esc(o) : "Normal"}</button>`).join("")}</div></div>
+        ${!e.g && e.tx && gifVisto===e.n ? `<div class="gn como">${esc(e.tx)}</div>` : ""}
+        ${e.pc ? "" : `<div class="var"><input class="note" placeholder="Variante (vacío = la normal)" value="${esc(v)}" data-var="${esc(e.n)}">
+          <div class="chips">${["", ...VARIANTES].map(o => `<button class="chip ${normVar(o)===normVar(v)?"on":""}" data-varset="${esc(o)}" data-vex="${esc(e.n)}">${o ? esc(o) : "Normal"}</button>`).join("")}</div></div>`}
         ${x.sube ? `<div class="sug">La vez pasada completaste ${e.s} × ${e.r} con ${fmtKg(x.sube.de)} kg, así que hoy subís a ${fmtKg(x.sube.a)} kg.
           <button class="link" data-mantener="${esc(e.n)}">Mantener ${fmtKg(x.sube.de)} kg</button></div>` : ""}
         ${x.sets.map((s, k) => `<div class="row">
           <span class="i">${k+1}</span>
-          <div><input inputmode="decimal" value="${esc(s.kg)}" data-e="${esc(e.n)}" data-k="${k}" data-f="kg" placeholder="kg"><label>kg</label></div>
-          <div><input inputmode="numeric" value="${esc(s.reps)}" data-e="${esc(e.n)}" data-k="${k}" data-f="reps"><label>reps</label></div>
+          ${e.pc ? "<div></div>" : `<div><input inputmode="decimal" value="${esc(s.kg)}" data-e="${esc(e.n)}" data-k="${k}" data-f="kg" placeholder="kg"><label>kg</label></div>`}
+          <div><input inputmode="numeric" value="${esc(s.reps)}" data-e="${esc(e.n)}" data-k="${k}" data-f="reps"><label>${e.t ? "seg" : "reps"}</label></div>
           <button class="chk ${s.done?"on":""}" data-chk="${esc(e.n)}" data-k="${k}">✓</button>
         </div>`).join("")}
-        <div class="prev">${prev ? `Última vez${v ? ` con ${esc(v.toLowerCase())}` : ""} (${fmtFecha(prev.fecha)}): ${prev.sets.filter(s=>s.done).map(s=>`${s.kg||"–"} kg × ${s.reps}`).join(" · ")}${prev.nota?` — “${esc(prev.nota)}”`:""}` : v ? `Primera vez con ${esc(v.toLowerCase())}.` : "Primera vez que lo registrás."}</div>
+        <div class="prev">${prev ? `Última vez${v ? ` con ${esc(v.toLowerCase())}` : ""} (${fmtFecha(prev.fecha)}): ${prev.sets.filter(s=>s.done).map(s=>serieTxt(e.n, s)).join(" · ")}${prev.nota?` — “${esc(prev.nota)}”`:""}` : v ? `Primera vez con ${esc(v.toLowerCase())}.` : "Primera vez que lo registrás."}</div>
         <input class="note" placeholder="Nota (ej: subir peso la próxima)" value="${esc(x.nota)}" data-nota="${esc(e.n)}">
       </div>
     </div>`;
   });
-  if (d.ejercicios.length) h += `<button class="btn" id="fin">Terminar entrenamiento</button>`;
+  if (d.ejercicios.length) h += `<button class="btn" id="fin">${d.aparte ? "Terminar rutina" : "Terminar entrenamiento"}</button>`;
   h += `<button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning, pádel)</button>`;
   m.innerHTML = h;
 }
@@ -371,12 +407,12 @@ function renderHist(m) {
     <button class="btn sec" id="nuevaact">Otra actividad (pilates, spinning, pádel)</button>`;
   const lun = new Date(); lun.setHours(0, 0, 0, 0); lun.setDate(lun.getDate() - (lun.getDay() + 6) % 7);
   const estaSem = hist.filter(s => new Date(s.fecha) >= lun);
-  if (hist.length) h += `<div class="semana">Esta semana · ${estaSem.filter(s => !s.act).length} de fuerza · ${estaSem.filter(s => s.act).length} ${estaSem.filter(s => s.act).length === 1 ? "otra actividad" : "otras actividades"}</div>`;
+  if (hist.length) h += `<div class="semana">Esta semana · ${estaSem.filter(s => !s.act && !esAparte(s.dia)).length} de fuerza · ${estaSem.filter(s => !s.act && esAparte(s.dia)).length} de postura · ${estaSem.filter(s => s.act).length} ${estaSem.filter(s => s.act).length === 1 ? "otra actividad" : "otras actividades"}</div>`;
   if (!hist.length) h += `<p class="empty">Todavía no terminaste ningún entrenamiento.</p>`;
   hist.map((s, i) => [s, i]).reverse().forEach(([s, i]) => {
     h += `<div class="hist"><b>${fmtFecha(s.fecha)} · ${esc(s.dia)}</b>${s.act ? `<div>${esc(s.min)} min · intensidad ${esc(s.int)}/10</div>` : ""}${Object.entries(s.ejercicios)
       .filter(([, e]) => e.sets.some(x => x.done))
-      .map(([n, e]) => `<div>${esc(n)}${e.var ? ` <span class="vtag">(${esc(e.var)})</span>` : ""}: ${e.sets.filter(x=>x.done).map(x=>`${x.kg||"–"}×${x.reps}`).join(", ")}</div>`).join("")}
+      .map(([n, e]) => `<div>${esc(n)}${e.var ? ` <span class="vtag">(${esc(e.var)})</span>` : ""}: ${e.sets.filter(x=>x.done).map(x=>serieCorta(n, x)).join(", ")}</div>`).join("")}
       <div class="hacts"><button class="link" data-editar="${i}">Editar</button><button class="link" data-borrar="${i}">Borrar</button></div></div>`;
   });
   h += `<button class="btn sec" id="exp">Exportar respaldo</button>
@@ -448,8 +484,8 @@ function renderEdit(m) {
     h += `<div class="ex open"><div class="exh"><span class="n">${esc(n)}</span></div><div class="sets">
       ${x.sets.map((st, k) => `<div class="row">
         <span class="i">${k+1}</span>
-        <div><input inputmode="decimal" value="${esc(st.kg)}" data-ee="${esc(n)}" data-k="${k}" data-ef="kg" placeholder="kg"><label>kg</label></div>
-        <div><input inputmode="numeric" value="${esc(st.reps)}" data-ee="${esc(n)}" data-k="${k}" data-ef="reps"><label>reps</label></div>
+        ${ejDe(n)?.pc ? "<div></div>" : `<div><input inputmode="decimal" value="${esc(st.kg)}" data-ee="${esc(n)}" data-k="${k}" data-ef="kg" placeholder="kg"><label>kg</label></div>`}
+        <div><input inputmode="numeric" value="${esc(st.reps)}" data-ee="${esc(n)}" data-k="${k}" data-ef="reps"><label>${ejDe(n)?.t ? "seg" : "reps"}</label></div>
         <button class="chk ${st.done?"on":""}" data-echk="${esc(n)}" data-k="${k}">✓</button>
       </div>`).join("")}
       <input class="note" placeholder="Variante (vacío = la normal)" value="${esc(x.var ?? "")}" data-evar="${esc(n)}">
@@ -594,7 +630,7 @@ function pantallaActual() {
 }
 // Foto de lo que se ve en pantalla (en vez de una captura): los datos de esa vista, en JSON compacto.
 function estadoActual() {
-  const sets = x => x.sets.map(s => `${s.kg || "–"}×${s.reps}${s.done ? "✓" : ""}`).join(" ");
+  const sets = x => x.sets.map(s => `${serieCorta(abierto, s)}${s.done ? "✓" : ""}`).join(" ");
   if (vista === "hoy" && cur) {
     const ab = abierto && cur.ejercicios[abierto];
     return { dia:cur.dia, empezada:empezada(cur), fecha:cur.fecha,
@@ -654,9 +690,12 @@ const diaTxt = iso => `${aInputFecha(iso)} ${new Date(iso).toLocaleDateString("e
 const unaLinea = s => String(s ?? "").replace(/\s*\n\s*/g, " / ").trim();
 const kgTxt = s => s.kg === "" || s.kg == null ? "–" : String(s.kg).replace(".", ",");
 // "20 kg 3×12" si todas las series hechas son iguales; si no, serie por serie "20×12, 20×12, 17,5×10".
-function setsTxt(e, conNota = true) {
-  const h = e.sets.filter(s => s.done);
-  let t = h.length && h.every(s => kgTxt(s) === kgTxt(h[0]) && String(s.reps) === String(h[0].reps))
+function setsTxt(e, conNota = true, n) {
+  const h = e.sets.filter(s => s.done), ex = n && ejDe(n);
+  let t = ex?.t || ex?.pc
+    ? (h.length && h.every(s => String(s.reps) === String(h[0].reps)) ? `${h.length}×${h[0].reps}` : h.map(s => s.reps).join(", "))
+      + (ex.t ? " s" : " reps") + (ex.lado ? " por lado" : "")
+    : h.length && h.every(s => kgTxt(s) === kgTxt(h[0]) && String(s.reps) === String(h[0].reps))
     ? `${kgTxt(h[0]) === "–" ? "" : kgTxt(h[0]) + " kg "}${h.length}×${h[0].reps}`
     : h.every(s => kgTxt(s) === "–") ? `${h.map(s => s.reps).join(", ")} reps sin peso`
     : h.map(s => `${kgTxt(s)}×${s.reps}`).join(", ");
@@ -669,15 +708,15 @@ function sesionTxt(s, enCurso) {
   if (s.act) return `${diaTxt(s.fecha)} · ${s.dia.toUpperCase()} ${s.min} min, intensidad ${s.int}/10`;
   const ej = Object.entries(s.ejercicios), hechos = ej.filter(([, e]) => e.sets.some(x => x.done));
   const sin = ej.filter(([, e]) => !e.sets.some(x => x.done)).map(([n]) => n);
-  return `${diaTxt(s.fecha)} · FUERZA ${s.dia}${focoDe(s.dia) ? ` (${focoDe(s.dia)})` : ""}${enCurso ? " · en curso, sin terminar" : ""}` +
-    hechos.map(([n, e]) => `\n  ${n}${e.var ? ` [${unaLinea(e.var)}]` : ""}: ${setsTxt(e)}`).join("") + (sin.length && !enCurso ? `\n  Sin hacer: ${sin.join(", ")}` : "");
+  return `${diaTxt(s.fecha)} · ${esAparte(s.dia) ? "RUTINA" : "FUERZA"} ${s.dia}${focoDe(s.dia) ? ` (${focoDe(s.dia)})` : ""}${enCurso ? " · en curso, sin terminar" : ""}` +
+    hechos.map(([n, e]) => `\n  ${n}${e.var ? ` [${unaLinea(e.var)}]` : ""}: ${setsTxt(e, true, n)}`).join("") + (sin.length && !enCurso ? `\n  Sin hacer: ${sin.join(", ")}` : "");
 }
 function rutinaTxt() {
   return RUTINA.map(d => `${d.dia} · ${d.foco}\n` + d.ejercicios.map(e => {
     const v = varActual(e.n), u = ultimaVez(e.n, v), sube = sugerencia(e, v);
-    let t = `- ${e.n}${v ? ` [${v}]` : ""} (${e.s}×${e.r}): `;
+    let t = `- ${e.n}${v ? ` [${v}]` : ""} (${e.s}×${unidad(e)}): `;
     if (!u) return t + (e.kg ? `sin registrar, arranca con ${fmtKg(e.kg)} kg` : "sin registrar");
-    t += `última vez ${diaTxt(u.fecha)}: ${setsTxt(u, false)}`;
+    t += `última vez ${diaTxt(u.fecha)}: ${setsTxt(u, false, e.n)}`;
     return t + (sube ? ` → la próxima sube a ${fmtKg(sube.a)} kg` : "");
   }).join("\n")).join("\n\n");
 }
@@ -686,7 +725,7 @@ function resumenCoach() {
   if (!coachTodo) { desde = new Date(); desde.setHours(0,0,0,0); desde.setDate(desde.getDate() - COACH_DIAS + 1); }
   const dentro = iso => !desde || new Date(iso) >= desde;
   const ses = hist.filter(s => dentro(s.fecha)), dol = dolor.filter(d => dentro(d.fecha));
-  const fuerza = ses.filter(s => !s.act), acts = ses.filter(s => s.act);
+  const fuerza = ses.filter(s => !s.act && !esAparte(s.dia)), postura = ses.filter(s => !s.act && esAparte(s.dia)), acts = ses.filter(s => s.act);
   const items = ses.map(s => ({ f:s.fecha, t:sesionTxt(s) }));
   if (cur && empezada(cur) && dentro(cur.fecha)) items.push({ f:cur.fecha, t:sesionTxt(cur, true) });
   dol.forEach(d => items.push({ f:d.fecha, t:`${diaTxt(d.fecha)} · DOLOR ${d.zona || "sin zona"} ${d.int}/10${d.com ? ` — "${unaLinea(d.com)}"` : ""}` }));
@@ -700,8 +739,8 @@ function resumenCoach() {
   return [
     `Resumen de Entreno para el coach (${VERSION.replace("entreno-", "")})`,
     `Período: ${periodo}`,
-    `Fuerza: ${fuerza.length} ${fuerza.length === 1 ? "sesión" : "sesiones"} · Otras actividades: ${acts.length}${porTipo ? ` (${porTipo})` : ""} · Dolor: ${dol.length} ${dol.length === 1 ? "registro" : "registros"}${prom ? ` (promedio ${prom}/10, máximo ${Math.max(...ints)}/10)` : ""}`,
-    `Notación: kg×reps por serie; "20 kg 3×12" = 3 series de 12 con 20 kg; "–" = sin peso; [entre corchetes] = variante (agarre, por lado, máquina); sin corchetes = la normal. Los pesos se comparan solo dentro de la misma variante.`,
+    `Fuerza: ${fuerza.length} ${fuerza.length === 1 ? "sesión" : "sesiones"} · Postura: ${postura.length} · Otras actividades: ${acts.length}${porTipo ? ` (${porTipo})` : ""} · Dolor: ${dol.length} ${dol.length === 1 ? "registro" : "registros"}${prom ? ` (promedio ${prom}/10, máximo ${Math.max(...ints)}/10)` : ""}`,
+    `Notación: kg×reps por serie; "20 kg 3×12" = 3 series de 12 con 20 kg; "–" = sin peso; [entre corchetes] = variante (agarre, por lado, máquina); sin corchetes = la normal. Los pesos se comparan solo dentro de la misma variante. En la rutina de Postura no hay peso: "s" = segundos por serie.`,
     ``, `DIARIO (del más viejo al más nuevo)`,
     items.length ? items.map(i => i.t).join("\n") : "(nada registrado en este período)",
     ``, `RUTINA ACTUAL Y PESOS`, rutinaTxt(),
