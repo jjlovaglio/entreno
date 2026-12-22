@@ -1,6 +1,6 @@
 // Cache para que la app abra sin señal en el gimnasio.
 // Al cambiar index.html, subir la versión para que el teléfono baje la nueva.
-const V = "entreno-v27"; // misma versión que VERSION en index.html
+const V = "entreno-v28"; // misma versión que VERSION en index.html
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon.svg",
   // GIFs de explicación, para verlos sin señal en el gimnasio
   "gif/apertura-maquina.gif",

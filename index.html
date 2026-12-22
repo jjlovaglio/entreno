@@ -212,7 +212,7 @@ const seriesActividad = s => (num(s.min) || 0) / 15 * (s.int ?? 5) / 10;
 const SUBA = 2.5;
 
 // Versión de la app: igual que la de sw.js. Viaja en cada feedback para saber qué versión tenías.
-const VERSION = "entreno-v27";
+const VERSION = "entreno-v28";
 document.getElementById("ver").textContent = VERSION.replace("entreno-", "");  // arriba, chiquito: qué versión estás usando
 
 // ─── PERSISTENCIA ───────────────────────────────────────────────────
@@ -410,7 +410,7 @@ function renderHist(m) {
   if (hist.length) h += `<div class="semana">Esta semana · ${estaSem.filter(s => !s.act && !esAparte(s.dia)).length} de fuerza · ${estaSem.filter(s => !s.act && esAparte(s.dia)).length} de postura · ${estaSem.filter(s => s.act).length} ${estaSem.filter(s => s.act).length === 1 ? "otra actividad" : "otras actividades"}</div>`;
   if (!hist.length) h += `<p class="empty">Todavía no terminaste ningún entrenamiento.</p>`;
   hist.map((s, i) => [s, i]).reverse().forEach(([s, i]) => {
-    h += `<div class="hist"><b>${fmtFecha(s.fecha)} · ${esc(s.dia)}</b>${s.act ? `<div>${esc(s.min)} min · intensidad ${esc(s.int)}/10</div>` : ""}${Object.entries(s.ejercicios)
+    h += `<div class="hist"><b>${fmtFecha(s.fecha)} · ${esc(s.dia)}</b>${s.act ? `<div>${esc(s.min)} min · intensidad ${esc(s.int)}/10</div>${s.com ? `<div class="dcom">${esc(s.com)}</div>` : ""}` : ""}${Object.entries(s.ejercicios)
       .filter(([, e]) => e.sets.some(x => x.done))
       .map(([n, e]) => `<div>${esc(n)}${e.var ? ` <span class="vtag">(${esc(e.var)})</span>` : ""}: ${e.sets.filter(x=>x.done).map(x=>serieCorta(n, x)).join(", ")}</div>`).join("")}
       <div class="hacts"><button class="link" data-editar="${i}">Editar</button><button class="link" data-borrar="${i}">Borrar</button></div></div>`;
@@ -467,6 +467,8 @@ function renderAct(m) {
       <input class="note big" inputmode="numeric" value="${esc(s.min)}" data-amin="1" placeholder="ej: 50">
       <label class="flabel">Qué tan dura fue (1 = muy suave, 10 = al límite)</label>
       <div class="ints">${Array.from({length:10}, (_, k) => `<button class="chk ${s.int===k+1?"on":""}" data-aint="${k+1}">${k+1}</button>`).join("")}</div>
+      <label class="flabel">Cómo te sentiste (opcional)</label>
+      <textarea class="note" rows="3" data-acom="1" placeholder="Sensaciones, dolores, calambres, cómo anduvo el cuerpo">${esc(s.com ?? "")}</textarea>
     </div></div>
     <button class="btn" id="aguardar">Guardar</button>
     <button class="btn sec" id="ecancelar">Cancelar</button>`;
@@ -705,7 +707,7 @@ function setsTxt(e, conNota = true, n) {
 }
 const focoDe = dia => RUTINA.find(d => d.dia === dia)?.foco;
 function sesionTxt(s, enCurso) {
-  if (s.act) return `${diaTxt(s.fecha)} · ${s.dia.toUpperCase()} ${s.min} min, intensidad ${s.int}/10`;
+  if (s.act) return `${diaTxt(s.fecha)} · ${s.dia.toUpperCase()} ${s.min} min, intensidad ${s.int}/10${s.com ? ` — "${unaLinea(s.com)}"` : ""}`;
   const ej = Object.entries(s.ejercicios), hechos = ej.filter(([, e]) => e.sets.some(x => x.done));
   const sin = ej.filter(([, e]) => !e.sets.some(x => x.done)).map(([n]) => n);
   return `${diaTxt(s.fecha)} · ${esAparte(s.dia) ? "RUTINA" : "FUERZA"} ${s.dia}${focoDe(s.dia) ? ` (${focoDe(s.dia)})` : ""}${enCurso ? " · en curso, sin terminar" : ""}` +
@@ -796,6 +798,7 @@ const alEscribir = ev => {
   if (vista === "edit" || vista === "act") {
     const s = editando.s;
     if (t.dataset.amin) s.min = t.value;
+    if (t.dataset.acom) s.com = t.value;   // cómo se sintió: sensaciones, dolores, calambres
     if (t.dataset.ef) s.ejercicios[t.dataset.ee].sets[t.dataset.k][t.dataset.ef] = t.value;
     if (t.dataset.enota) s.ejercicios[t.dataset.enota].nota = t.value;
     if (t.dataset.evar) s.ejercicios[t.dataset.evar].var = t.value.trim();
